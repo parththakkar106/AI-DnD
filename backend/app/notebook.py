@@ -45,7 +45,14 @@ MAX_NOTEBOOK_OPS = 6
 # The most new entries one block adds. A live model added an entry for nearly
 # every detail in a block, so the parser keeps only the first adds. Updates
 # do not count, because an update replaces text instead of adding to it.
-MAX_NOTEBOOK_ADDS = 2
+MAX_NOTEBOOK_ADDS = 3
+# Longer than a basic memory, because an entry gains details over time and an
+# update must keep the old ones that still matter.
+NOTEBOOK_MAX_WORDS = 70
+# An update must keep at least this share of the old entry's words. A live
+# model used UPDATE to write a different fact over an old one, and the old
+# fact was lost. Such a line is saved as a new entry instead.
+MIN_UPDATE_OVERLAP = 0.35
 
 # The rules follow `memorybank.MEMORY_SYSTEM_PROMPT`, including its framing
 # rule, because an entry is retrieved on its own many turns later, as a memory
@@ -66,17 +73,19 @@ NOTEBOOK_SYSTEM_PROMPT = (
     "Record only facts a later scene is likely to depend on: a debt, a promise, "
     "a betrayal, an injury, who holds an item, a plan that changed. Skip "
     "atmosphere, passing details, and times or numbers that will not matter "
-    "again, because every entry is sent back into later prompts. Most excerpts "
-    "need no change or one or two changes, and NONE is a common answer.\n\n"
-    "Update an entry when the excerpt changes or contradicts it. The new text "
-    "replaces the old text completely, so restate what still holds. Prefer "
-    "updating an entry over adding one that covers the same subject. Use only "
+    "again, because every entry is sent back into later prompts.\n\n"
+    "UPDATE an entry only when the excerpt makes part of it no longer true, or "
+    "adds detail to the same fact. A different fact, even about the same "
+    "character, is a new entry: use ADD. The new text replaces the old text "
+    "completely, so keep every important event and detail from the old text "
+    "that is still true. Remove a detail only when it is no longer true or no "
+    "longer matters. Use only "
     "the labels and topic names shown, because no other entry or topic exists. "
     "A topic's description, when it has one, says what belongs in it. Do not "
     "update an entry marked (pinned), because the player fixed its text. Use "
     "the Misc topic only for an important fact that fits no other topic.\n\n"
     "Each entry is one or two plain sentences of at most "
-    f"{memorybank.MEMORY_MAX_WORDS} words, because an entry that runs longer "
+    f"{NOTEBOOK_MAX_WORDS} words, because an entry that runs longer "
     "costs every later prompt that includes it.\n\n"
     "Write in the third person. The excerpt is written in the second person: "
     '"you" is the protagonist, who is named in the Cast. Refer to the '
@@ -294,6 +303,21 @@ def _words(text: str) -> int:
     return len(text.split())
 
 
+_CONTENT_WORD = re.compile(r"[a-z0-9']{4,}")
+
+
+def _kept_share(old: str, new: str) -> float:
+    """Returns the share of the old text's content words that the new text keeps.
+
+    Words shorter than four letters are skipped, so "the" and "and" do not make
+    two different facts look alike.
+    """
+    before = set(_CONTENT_WORD.findall(old.lower()))
+    if not before:
+        return 1.0
+    return len(before & set(_CONTENT_WORD.findall(new.lower()))) / len(before)
+
+
 def parse_ops(
     text: str, labels: dict[str, dict], topic_names: dict[str, dict], blocks: int = 1
 ) -> list[dict]:
@@ -305,7 +329,7 @@ def parse_ops(
     entries.
 
     A line is dropped when its label or topic was not shown, when it updates a
-    pinned entry, when its text is empty or longer than `MEMORY_MAX_WORDS`,
+    pinned entry, when its text is empty or longer than `NOTEBOOK_MAX_WORDS`,
     when an update repeats the current text, when an add targets a full
     topic, or when the reply already holds `MAX_NOTEBOOK_ADDS` adds per
     block. A second update of one label is dropped too, because the model
@@ -314,6 +338,9 @@ def parse_ops(
 
     A live model wrote `UPDATE <topic>: ...` for a topic with no entries yet.
     That line has nothing to update, so it counts as an add to that topic.
+    An update that keeps less than `MIN_UPDATE_OVERLAP` of the old entry's
+    words is a different fact, so it counts as an add to the entry's topic
+    and the old entry stays.
 
     Returns dicts of the form `{"op": "update", "entry_id", "text"}` or
     `{"op": "add", "topic_id", "text"}`.
@@ -329,7 +356,7 @@ def parse_ops(
         if match is None:
             continue
         verb, target, body = match.group(1).upper(), match.group(2).strip(), match.group(3).strip()
-        if not body or _words(body) > memorybank.MEMORY_MAX_WORDS:
+        if not body or _words(body) > NOTEBOOK_MAX_WORDS:
             continue
         if verb == "UPDATE" and not _LABEL.search(target):
             empty = topic_names.get(target.lower())
@@ -342,17 +369,21 @@ def parse_ops(
                 continue
             if body == entry["text"].strip():
                 continue
-            updated.add(entry["entry_id"])
-            ops.append({"op": "update", "entry_id": entry["entry_id"], "text": body})
+            if _kept_share(entry["text"], body) >= MIN_UPDATE_OVERLAP:
+                updated.add(entry["entry_id"])
+                ops.append({"op": "update", "entry_id": entry["entry_id"], "text": body})
+                continue
+            topic = next((t for t in topic_names.values()
+                          if t["topic_id"] == entry["topic_id"]), None)
         else:
             topic = topic_names.get(target.lower())
-            if topic is None:
-                continue
-            count = topic["live"] + added.get(topic["topic_id"], 0)
-            if count >= MAX_ENTRIES_PER_TOPIC or sum(added.values()) >= max_adds:
-                continue
-            added[topic["topic_id"]] = added.get(topic["topic_id"], 0) + 1
-            ops.append({"op": "add", "topic_id": topic["topic_id"], "text": body})
+        if topic is None:
+            continue
+        count = topic["live"] + added.get(topic["topic_id"], 0)
+        if count >= MAX_ENTRIES_PER_TOPIC or sum(added.values()) >= max_adds:
+            continue
+        added[topic["topic_id"]] = added.get(topic["topic_id"], 0) + 1
+        ops.append({"op": "add", "topic_id": topic["topic_id"], "text": body})
     return ops
 
 
@@ -459,7 +490,8 @@ async def _read_block(
         for row in shown[topic.id]:
             label = f"E{len(labels) + 1}"
             text = texts.get(row.id, "")
-            labels[label] = {"entry_id": row.entry_id, "text": text, "pinned": row.pinned}
+            labels[label] = {"entry_id": row.entry_id, "text": text, "pinned": row.pinned,
+                             "topic_id": topic.id}
             lines.append(f"  [{label}] {text}" + (" (pinned)" if row.pinned else ""))
     topic_names = {
         t.name.strip().lower(): {"topic_id": t.id, "live": len(by_topic.get(t.id, []))}
