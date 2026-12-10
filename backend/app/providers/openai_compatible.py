@@ -388,6 +388,12 @@ class OpenAICompatibleProvider(Provider):
             }
         self._apply_reasoning_budget(body)
         self._apply_provider_routing(body)
+        # The same SSRF guard as `_stream`. Summaries and embeddings go to the
+        # user's own endpoint too, and a summary failure returns part of the
+        # response body to the caller.
+        reason = netguard.endpoint_block_reason(url)
+        if reason:
+            raise ProviderError(f"This endpoint can't be used — {reason}.")
 
         log = debuglog.start_entry(url, self.model, body)
         try:
@@ -416,6 +422,9 @@ class OpenAICompatibleProvider(Provider):
             raise ProviderError("No embedding model configured — set one in Settings.")
         url = f"{self.base_url}/embeddings"
         body = {"model": self.model, "input": texts}
+        reason = netguard.endpoint_block_reason(url)
+        if reason:
+            raise ProviderError(f"This endpoint can't be used — {reason}.")
         log = debuglog.start_entry(url, self.model, body)
         try:
             async with httpx.AsyncClient(timeout=httpx.Timeout(60, connect=10)) as client:
