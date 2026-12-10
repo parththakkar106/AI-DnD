@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.responses import Response
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from .. import analytics, auth, images, limits, models, schemas
@@ -206,6 +206,22 @@ def import_scenario(
     reports any keys it didn't understand."""
     limits.rate_limit("import", request, user)
     limits.check_row_cap("scenarios", db, user)
+    # Every bundled script becomes a row in the player's script library, so
+    # the import has to respect the library cap that creating one does.
+    scripts_in = [s for s in bundle.get("scripts") or [] if isinstance(s, dict)]
+    if auth.MULTI_USER and scripts_in:
+        existing = (
+            db.query(func.count(models.Script.id))
+            .filter(models.Script.user_id == user.id)
+            .scalar()
+        )
+        if existing + len(scripts_in) > limits.MAX_SCRIPTS_PER_USER:
+            raise HTTPException(
+                409,
+                f"Importing {len(scripts_in)} scripts would exceed the limit of "
+                f"{limits.MAX_SCRIPTS_PER_USER} ({existing} already saved). "
+                "Delete some first.",
+            )
     fields: dict = {}
     unmapped: list[str] = []
     for key, value in bundle.items():
@@ -269,9 +285,7 @@ def import_scenario(
             )
         )
 
-    for item in bundle.get("scripts") or []:
-        if not isinstance(item, dict):
-            continue
+    for item in scripts_in:
         script = models.Script(
             user_id=user.id,
             name=str(item.get("name") or "Imported Script")[:schemas.NAME_MAX],
