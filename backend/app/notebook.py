@@ -18,13 +18,15 @@ cadence constants, and cast brief from `app/memorybank.py`, so the notebook pass
 and the memory pass read the story by one rule.
 """
 
+import asyncio
 import re
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, object_session
 
 from . import memorybank, models, summaries, tree, vectors
 from .context import cursors, history, lineage, matched_key, truncate_to_last_tokens
+from .database import SessionLocal
 from .providers import ProviderError
 
 MISC_NAME = "Misc"
@@ -144,9 +146,11 @@ def current(db: Session, adventure: models.Adventure, depth: int | None = None) 
     ]
 
 
-def visible_topics(db: Session, adventure: models.Adventure) -> list[models.NotebookTopic]:
-    """Returns the topics not hidden at the head, oldest first."""
-    hidden = hidden_topics(db, adventure)
+def visible_topics(
+    db: Session, adventure: models.Adventure, depth: int | None = None
+) -> list[models.NotebookTopic]:
+    """Returns the topics not hidden at `depth`, or at the head, oldest first."""
+    hidden = hidden_topics(db, adventure, depth)
     rows = (
         db.query(models.NotebookTopic)
         .filter(models.NotebookTopic.adventure_id == adventure.id)
@@ -221,6 +225,51 @@ def player_version(
     )
     db.add(row)
     return row
+
+
+def forget_node(db: Session, adventure: models.Adventure, action: models.Action) -> None:
+    """Withdraws the notebook rows tagged to a node that is being removed.
+
+    `memorybank.forget_node` calls this, so undo, retry, take switching, and the
+    delete endpoint all reach it. It deletes the versions and topic tombstones
+    at the node's coordinate, and any entry left with no version.
+
+    An AI version records in `source_start` where its block began, so the
+    notebook cursor rewinds to the node before that, and the next pass reads
+    the block again. The cursor also rewinds to the node before the removed one
+    if it sits at or past it, which covers a block that wrote no version.
+
+    The deletes are bulk statements rather than `db.delete`. The models declare
+    no relationship between an entry and its versions, so the session would not
+    know to delete the versions before the entry. The caller commits.
+    """
+    if action.branch_id is None or action.depth is None:
+        return  # A pre-tree row. No notebook row predates coordinates.
+    V, E, T = models.NotebookVersion, models.NotebookEntry, models.NotebookTopicTombstone
+    db.execute(delete(T).where(
+        T.adventure_id == adventure.id, T.branch_id == action.branch_id,
+        T.depth == action.depth,
+    ))
+    doomed = db.execute(select(V.id, V.entry_id, V.source_start).where(
+        V.adventure_id == adventure.id, V.branch_id == action.branch_id,
+        V.depth == action.depth,
+    )).all()
+    # Rewind past the node itself even when it carries no version. A block whose
+    # reply was NONE writes no version, so without this an undo of that block's
+    # last node leaves the cursor past the new tip, and the pass never reads the
+    # turn that replaces it. `rewind_to` moves only backward, so a cursor short
+    # of the node stays where it is.
+    cursors.NOTEBOOK.rewind_to(adventure, action.branch_id, action.depth - 1)
+    if not doomed:
+        return
+    db.execute(delete(V).where(V.id.in_([row.id for row in doomed])))
+    entry_ids = {row.entry_id for row in doomed}
+    kept = set(db.execute(select(V.entry_id).where(V.entry_id.in_(entry_ids))).scalars())
+    if entry_ids - kept:
+        db.execute(delete(E).where(E.id.in_(entry_ids - kept)))
+    starts = [row.source_start for row in doomed if row.source_start is not None]
+    if starts:
+        cursors.NOTEBOOK.rewind_to(adventure, action.branch_id, min(starts) - 1)
 
 
 # ------------------------------------------------------------------ parsing
@@ -323,44 +372,51 @@ async def _prompt_entries(
     return pinned + rest[:max(room, 0)]
 
 
-async def update_due(
-    adventure: models.Adventure, settings: models.Settings, db: Session
-) -> None:
-    """Runs the notebook pass over the next due block of story, if one is due.
+async def _read_block(
+    db: Session,
+    adventure: models.Adventure,
+    settings: models.Settings,
+    block: list[models.Action],
+    only: models.NotebookTopic | None = None,
+) -> bool:
+    """Shows the model one stretch of story and adds the versions it lists.
 
-    The block rule is `memorybank._create_due_memories`'s rule: `MEMORY_INTERVAL`
-    actions past the notebook cursor, with `SETTLE_SLACK` actions beyond them,
-    once the story has `MEMORY_START` actions. A turn processes at most one
-    block.
+    The model sees the notebook as it stands at the block's last node, which is
+    where the new versions go. An update tagged there must be newer than the
+    text it replaces, so the prompt never shows a version from deeper in the
+    story. In a catch-up, each chunk sees the versions the chunks before it
+    wrote.
 
-    `Misc` is always in the prompt, so every due block makes one call. A failed
-    call or an empty reply leaves the cursor in place, so the next turn retries
-    the block. A nonempty reply with no valid change still moves the cursor,
-    because the model read the block and found nothing to record.
+    The prompt holds `Misc` and the topics the block mentions. With `only` set,
+    it holds that one topic, and the function sends nothing when the block does
+    not mention it.
+
+    Returns False when the call fails or the reply is empty, and True
+    otherwise. The caller commits, and decides whether a cursor moves.
     """
-    anchor = cursors.NOTEBOOK.depth(db, adventure)
-    if (history.count_after(adventure, anchor)
-            < memorybank.MEMORY_INTERVAL + memorybank.SETTLE_SLACK):
-        return
-    if history.count(adventure) < memorybank.MEMORY_START:
-        return
-    block = history.after(adventure, anchor, memorybank.MEMORY_INTERVAL)
-    if len(block) < memorybank.MEMORY_INTERVAL:
-        return
-
+    node = block[-1]
+    depth = history.depth_of(node)
     raw = "\n\n".join(a.text for a in block)
     excerpt = truncate_to_last_tokens(raw, memorybank.MEMORY_EXCERPT_TOKENS)
     haystack = raw.lower()
-    misc = misc_topic(db, adventure)
-    # Mentioned topics first and `Misc` last, so the model meets the named
-    # subjects before the catch-all.
-    topics = [
-        t for t in visible_topics(db, adventure)
-        if not t.is_misc and matched_key(f"{t.name},{t.keys}", haystack) is not None
-    ] + [misc]
+
+    def mentioned(topic: models.NotebookTopic) -> bool:
+        return matched_key(f"{topic.name},{topic.keys}", haystack) is not None
+
+    if only is not None:
+        topics = [only] if mentioned(only) else []
+        if not topics:
+            return True
+    else:
+        # Mentioned topics first and `Misc` last, so the model meets the named
+        # subjects before the catch-all.
+        topics = [
+            t for t in visible_topics(db, adventure, depth)
+            if not t.is_misc and mentioned(t)
+        ] + [misc_topic(db, adventure)]
 
     by_topic: dict[int, list] = {}
-    for row in current(db, adventure):
+    for row in current(db, adventure, depth):
         by_topic.setdefault(row.topic_id, []).append(row)
     memo: dict = {}
     shown = {
@@ -397,15 +453,12 @@ async def update_due(
             NOTEBOOK_SYSTEM_PROMPT, f"{brief}\n\n{prompt}" if brief else prompt
         )
     except ProviderError:
-        db.commit()  # Keeps `Misc` if this call created it. The cursor stays.
-        return
+        return False
     if not (reply or "").strip():
         # An empty reply is treated as a failed call, as the memory pass treats
         # it. A model that read the block and found nothing answers NONE.
-        db.commit()
-        return
+        return False
 
-    node = block[-1]
     for op in parse_ops(reply, labels, topic_names):
         if op["op"] == "add":
             entry = models.NotebookEntry(topic_id=op["topic_id"], adventure_id=adventure.id)
@@ -418,12 +471,135 @@ async def update_due(
             adventure_id=adventure.id, entry_id=entry_id, text=op["text"],
             author="ai", source_start=block[0].depth,
         )
-        # Attach the version to the block's last node, as a memory is, and move
-        # the cursor to that same node in the same commit.
+        # Attach the version to the block's last node, as a memory is.
         tree.attach_memory(version, node)
         db.add(version)
-    cursors.NOTEBOOK.anchor_at(adventure, node)
-    db.commit()
+    return True
+
+
+def _chunks(actions: list[models.Action]) -> list[list[models.Action]]:
+    """Splits a long stretch of story into at most `MAX_DIGEST_CHUNKS` chunks.
+
+    The size comes from `memorybank.digest_chunk_size`, and it is never smaller
+    than `MEMORY_INTERVAL`, because a chunk shorter than one block costs a call
+    for less story than a normal turn reads. A short last chunk joins the one
+    before it for the same reason. Neither rule adds a chunk, so the count
+    stays within the limit.
+    """
+    size = max(memorybank.digest_chunk_size(actions), memorybank.MEMORY_INTERVAL)
+    chunks = [actions[i:i + size] for i in range(0, len(actions), size)]
+    if len(chunks) > 1 and len(chunks[-1]) < memorybank.MEMORY_INTERVAL:
+        tail = chunks.pop()
+        chunks[-1] = chunks[-1] + tail
+    return chunks
+
+
+async def update_due(
+    adventure: models.Adventure, settings: models.Settings, db: Session
+) -> None:
+    """Runs the notebook pass over the story past the notebook cursor, if any is due.
+
+    The block rule is `memorybank._create_due_memories`'s rule: `MEMORY_INTERVAL`
+    actions past the notebook cursor, with `SETTLE_SLACK` actions beyond them,
+    once the story has `MEMORY_START` actions. In normal play one block is due
+    per run, and the pass reads that block.
+
+    When two or more blocks are due, the pass catches up instead. That happens
+    when Advanced memory is turned on for an existing story, or after a run of
+    failed calls. It reads every settled action past the cursor in chunks, one
+    call per chunk, as `_chunks` sizes them. A longer gap gets larger chunks,
+    not more calls. Each chunk's versions go to that chunk's last node, and the
+    cursor moves after each chunk commits, so the history has real
+    intermediate points and a failure part way through resumes there.
+
+    `Misc` is always in the prompt, so every block or chunk makes one call. A
+    failed call or an empty reply leaves the cursor in place, so the next turn
+    retries from there. A nonempty reply with no valid change still moves the
+    cursor, because the model read the story and found nothing to record.
+    """
+    anchor = cursors.NOTEBOOK.depth(db, adventure)
+    unread = history.count_after(adventure, anchor)
+    if unread < memorybank.MEMORY_INTERVAL + memorybank.SETTLE_SLACK:
+        return
+    if history.count(adventure) < memorybank.MEMORY_START:
+        return
+    settled = unread - memorybank.SETTLE_SLACK
+    if settled < 2 * memorybank.MEMORY_INTERVAL:
+        blocks = [history.after(adventure, anchor, memorybank.MEMORY_INTERVAL)]
+    else:
+        blocks = _chunks(history.after(adventure, anchor, settled))
+
+    for block in blocks:
+        if len(block) < memorybank.MEMORY_INTERVAL:
+            break
+        if not await _read_block(db, adventure, settings, block):
+            break
+        cursors.NOTEBOOK.anchor_at(adventure, block[-1])
+        db.commit()
+    db.commit()  # Keeps `Misc` if this run created it and every call failed.
+
+
+# Topic ids with a build running. One process serves the app, as `_running` in
+# `app/memorybank.py` assumes.
+_building: set[int] = set()
+
+
+def schedule_build(adventure_id: int, topic_id: int) -> bool:
+    """Starts `build_topic` as a background task, unless one runs for the topic.
+
+    Call this on the event loop. The check and the add then run with no other
+    request in between, so two presses of Build start one task. Returns
+    whether a task started.
+    """
+    if topic_id in _building:
+        return False
+    _building.add(topic_id)
+    task = asyncio.get_running_loop().create_task(build_topic(adventure_id, topic_id))
+    # Hold a strong reference, for the reason `memorybank._tasks` gives.
+    memorybank._tasks.add(task)
+    task.add_done_callback(memorybank._tasks.discard)
+    task.add_done_callback(lambda _: _building.discard(topic_id))
+    return True
+
+
+async def build_topic(adventure_id: int, topic_id: int) -> None:
+    """Fills a new topic from the story the notebook pass has already read.
+
+    The notebook cursor moves whether or not a topic exists, so a topic created
+    at turn 80 would otherwise start empty. This reads the path from the start
+    to the notebook cursor in chunks, as the catch-up does, and prompts with
+    this one topic. Each chunk's versions go to that chunk's last node.
+
+    The shared cursor does not move, because the pass has already read this
+    story for every other topic. The story past the cursor reaches the topic
+    through the normal pass.
+
+    The task opens its own session, as `memorybank.run_post_turn` does. A
+    failed call stops the build and keeps the versions already written.
+    """
+    db = SessionLocal()
+    try:
+        adventure = db.get(models.Adventure, adventure_id)
+        topic = db.get(models.NotebookTopic, topic_id)
+        if adventure is None or topic is None:
+            return
+        settings = (
+            db.query(models.Settings)
+            .filter(models.Settings.user_id == adventure.user_id)
+            .first()
+        )
+        if settings is None:
+            return
+        end = cursors.NOTEBOOK.depth(db, adventure)
+        actions = [a for a in history.story_actions(adventure) if history.depth_of(a) <= end]
+        if not actions:
+            return
+        for chunk in _chunks(actions):
+            if not await _read_block(db, adventure, settings, chunk, only=topic):
+                return
+            db.commit()
+    finally:
+        db.close()
 
 
 async def embed_pending(

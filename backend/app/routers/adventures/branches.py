@@ -172,7 +172,9 @@ def delete_branch(
         # is a bug on SQLite, where the next fork can receive the id that was
         # just freed. A stale anchor then resolves onto a branch it never saw.
         doomed = _branch_subtree(db, adventure, branch)
-        for cursor in cursors.ALL:
+        # `NOTEBOOK` is not in `ALL`, which groups the cursors that rewind
+        # together. It needs the same clearing.
+        for cursor in (*cursors.ALL, cursors.NOTEBOOK):
             stored_branch, _ = cursor.stored(adventure)
             if stored_branch in doomed:
                 cursor.clear(adventure)
