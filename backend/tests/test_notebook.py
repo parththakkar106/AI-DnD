@@ -184,6 +184,20 @@ def test_parser_caps_the_number_of_ops():
     assert len(parse(reply)) == notebook.MAX_NOTEBOOK_ADDS
 
 
+def test_parser_scales_the_caps_with_the_blocks_a_chunk_covers():
+    reply = "\n".join(f"ADD Gwen: Fact number {i}." for i in range(10))
+    ops = notebook.parse_ops(reply, LABELS, TOPICS, blocks=3)
+    assert len(ops) == 3 * notebook.MAX_NOTEBOOK_ADDS
+
+
+def test_parser_reads_an_update_of_an_empty_topic_as_an_add():
+    topics = {**TOPICS, "heist plan": {"topic_id": 12, "live": 0}}
+    reply = "UPDATE Heist plan: The crew goes in at 10:50.\nUPDATE Gwen: No label here."
+    ops = notebook.parse_ops(reply, LABELS, topics)
+    # Gwen has entries, so an update with no label is still ambiguous and dropped.
+    assert ops == [{"op": "add", "topic_id": 12, "text": "The crew goes in at 10:50."}]
+
+
 def test_parser_keeps_updates_past_the_add_cap():
     labels = {f"E{i}": {"entry_id": i, "text": "Old.", "pinned": False} for i in range(1, 9)}
     reply = "\n".join(f"ADD Gwen: New fact {i}." for i in range(3))

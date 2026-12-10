@@ -400,6 +400,8 @@ class NotebookEntryCreate(BaseModel):
 class NotebookEntryUpdate(BaseModel):
     text: EntryText | None = None
     pinned: bool | None = None
+    # Moves the entry, with its whole history, to another visible topic.
+    topic_id: int | None = None
 
 
 class NotebookEntryOut(BaseModel):

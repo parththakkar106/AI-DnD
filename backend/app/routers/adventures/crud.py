@@ -348,11 +348,11 @@ def update_adventure(
         notebook.misc_topic(db, adventure)
     db.commit()
     if fields.get("advanced_memory"):
-        _start_catch_up(db, adventure)
+        start_catch_up(db, adventure)
     return adventure
 
 
-def _start_catch_up(db: Session, adventure: models.Adventure) -> None:
+def start_catch_up(db: Session, adventure: models.Adventure) -> None:
     """Starts the post-turn pass, so the notebook catches up without a turn.
 
     `schedule_post_turn` creates a task on the running event loop. This
