@@ -293,7 +293,7 @@ export default function Play() {
     } else if (event.type === 'error') {
       setStreaming(null)
       setReasoningStream(null)
-      setToast({ text: event.detail, isError: true })
+      setToast({ text: event.detail, isError: true, retryable: true })
     }
   }, [handleScriptReport])
 
@@ -310,7 +310,7 @@ export default function Play() {
       if (err.name === 'AbortError') {
         setToast({ text: 'Generation stopped.', isError: false })
       } else {
-        setToast({ text: err.message, isError: true })
+        setToast({ text: err.message, isError: true, retryable: true })
       }
     } finally {
       abortRef.current = null
@@ -852,8 +852,11 @@ export default function Play() {
       {toast && (
         <div className={`play-toast ${toast.isError ? '' : 'ok'}`}>
           {toast.text}
-          {toast.isError && (
-            <button style={{ marginLeft: 12 }} onClick={retry}>Retry</button>
+          {/* Only a failed turn offers Retry. Retry regenerates the newest AI
+              turn, so after a failed edit or delete it would replace a turn
+              the player did not ask to change. */}
+          {toast.retryable && (
+            <button style={{ marginLeft: 12 }} onClick={retry} disabled={busy}>Retry</button>
           )}
           <button style={{ marginLeft: 8 }} onClick={() => setToast(null)}>✕</button>
         </div>
