@@ -548,15 +548,15 @@ export default function Play() {
         <div className="page-header">
           <h1>{adventure.title}</h1>
           <div className="panel-toggles">
-            <button className={panel === 'plot' ? 'active' : ''}
+            <button className={panel === 'plot' ? 'active' : ''} aria-pressed={panel === 'plot'}
               onClick={() => setPanel(panel === 'plot' ? null : 'plot')}>Plot</button>
-            <button className={panel === 'memory' ? 'active' : ''}
+            <button className={panel === 'memory' ? 'active' : ''} aria-pressed={panel === 'memory'}
               onClick={() => setPanel(panel === 'memory' ? null : 'memory')}>Memory</button>
-            <button className={panel === 'scripts' ? 'active' : ''}
+            <button className={panel === 'scripts' ? 'active' : ''} aria-pressed={panel === 'scripts'}
               onClick={() => setPanel(panel === 'scripts' ? null : 'scripts')}>Scripts</button>
-            <button className={panel === 'branches' ? 'active' : ''}
+            <button className={panel === 'branches' ? 'active' : ''} aria-pressed={panel === 'branches'}
               onClick={() => setPanel(panel === 'branches' ? null : 'branches')}>Branches</button>
-            <button className={panel === 'insights' ? 'active' : ''}
+            <button className={panel === 'insights' ? 'active' : ''} aria-pressed={panel === 'insights'}
               onClick={() => { setInspectActionId(null); setPanel(panel === 'insights' ? null : 'insights') }}>
               Insights
             </button>
@@ -776,7 +776,7 @@ export default function Play() {
           <div className="input-bar">
             <div className="mode-select">
               {MODES.map((m) => (
-                <button key={m} className={mode === m ? 'active' : ''}
+                <button key={m} className={mode === m ? 'active' : ''} aria-pressed={mode === m}
                   onClick={() => setMode(m)} disabled={busy}>
                   {m[0].toUpperCase() + m.slice(1)}
                 </button>
@@ -787,6 +787,7 @@ export default function Play() {
               rows={1}
               value={input}
               disabled={busy}
+              aria-label="Your action"
               placeholder={
                 mode === 'do' ? 'What do you do?'
                   : mode === 'say' ? 'What do you say?'
@@ -811,7 +812,7 @@ export default function Play() {
         <div className="side-panel">
           <div className="side-panel-header">
             <h2>{{ plot: 'Plot Components', memory: 'Memory Bank', scripts: 'Scripts', branches: 'Branches', insights: 'Insights' }[panel]}</h2>
-            <button onClick={() => setPanel(null)}>✕</button>
+            <button onClick={() => setPanel(null)} aria-label="Close panel">✕</button>
           </div>
           {panel === 'plot' ? (
             <PlotPanel adventure={adventure} setAdventure={setAdventure}
@@ -850,7 +851,8 @@ export default function Play() {
       )}
 
       {toast && (
-        <div className={`play-toast ${toast.isError ? '' : 'ok'}`}>
+        <div className={`play-toast ${toast.isError ? '' : 'ok'}`}
+          role={toast.isError ? 'alert' : 'status'}>
           {toast.text}
           {/* Only a failed turn offers Retry. Retry regenerates the newest AI
               turn, so after a failed edit or delete it would replace a turn
@@ -858,7 +860,8 @@ export default function Play() {
           {toast.retryable && (
             <button style={{ marginLeft: 12 }} onClick={retry} disabled={busy}>Retry</button>
           )}
-          <button style={{ marginLeft: 8 }} onClick={() => setToast(null)}>✕</button>
+          <button style={{ marginLeft: 8 }} onClick={() => setToast(null)}
+            aria-label="Dismiss">✕</button>
         </div>
       )}
     </div>
