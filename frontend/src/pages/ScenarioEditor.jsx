@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { api } from '../api'
-import { Field, StoryCardRow, downloadJSON } from '../components'
+import { Field, StoryCardRow, downloadJSON, useBeginAdventure } from '../components'
 import { useDebouncedSave } from '../hooks/useDebouncedSave'
 import { useStoryCards } from '../hooks/useStoryCards'
 import ArtPicker from '../ArtPicker'
@@ -152,10 +152,10 @@ export default function ScenarioEditor() {
     navigate('/scenarios')
   }
 
-  const play = async () => {
-    const adv = await api.createAdventure({ scenario_id: Number(id) })
-    navigate(`/play/${adv.id}`)
-  }
+  // The same start as the Play buttons on the scenario lists. Creating the
+  // adventure directly skipped the persona and ${Placeholder} questions, and
+  // a double click created two adventures.
+  const { start: startAdventure, modal: beginModal } = useBeginAdventure()
 
   if (!scenario) return null
   // Shared demo scenarios (Phase 8) are visible to everyone but owned by no
@@ -170,7 +170,7 @@ export default function ScenarioEditor() {
           <span style={{ color: 'var(--text-dim)', fontSize: '0.85rem' }}>{status}</span>
           <button onClick={exportScenario}>Export</button>
           {!readOnly && <button className="danger" onClick={deleteScenario}>Delete</button>}
-          <button className="primary" onClick={play}>Play</button>
+          <button className="primary" onClick={(e) => startAdventure(e, Number(id))}>Play</button>
         </div>
       </div>
 
@@ -302,6 +302,7 @@ export default function ScenarioEditor() {
         ))
       )}
       </fieldset>
+      {beginModal}
     </div>
   )
 }
