@@ -154,90 +154,332 @@
 .script-attach:hover { border-color: var(--border-bright); }
 .script-attach .dim { color: var(--text-dim); font-size: 0.82rem; }
 
-/* ---------- Memory bank (Phase 6) ---------- */
+/* ---------- Memory tab: settings, notebook, basic memories ---------- */
 
-.memory-row {
-  background: var(--bg-input);
+.mem { display: flex; flex-direction: column; gap: 18px; }
+.nb-muted { color: var(--text-dim); font-size: 0.78rem; }
+.nb-error { color: var(--danger); font-size: 0.8rem; }
+.nb-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.nb-row button, .nb-topic-tools button, .nb-head button { padding: 4px 12px; font-size: 0.8rem; }
+
+/* Settings: one card, a row per switch. */
+.mem-settings {
   border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 9px 12px;
-  margin-bottom: 6px;
+  border-radius: 12px;
+  background: linear-gradient(180deg, rgba(212, 169, 78, 0.04), transparent 70%), var(--bg-input);
+  overflow: hidden;
 }
-.memory-row.forgotten { opacity: 0.55; }
-.memory-text { font-size: 0.9rem; white-space: pre-wrap; }
-.memory-meta {
+.mem-setting {
   display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 5px;
-  font-size: 0.78rem;
+  align-items: center;
+  gap: 14px;
+  padding: 11px 14px;
 }
-.memory-meta .dim { color: var(--text-dim); }
-.memory-meta .action-tools { display: inline-flex; gap: 4px; margin-left: auto; }
-.memory-meta .action-tools button {
-  padding: 1px 8px;
-  font-size: 0.72rem;
-  color: var(--text-dim);
-}
-.memory-meta .action-tools button:hover { color: var(--text); }
-.memory-badge {
-  color: var(--accent);
-  border: 1px solid var(--border);
+.mem-setting + .mem-setting { border-top: 1px solid var(--border); }
+.mem-setting.disabled { opacity: 0.6; }
+.mem-setting-text { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
+.mem-setting-text label { font-size: 0.9rem; font-weight: 500; cursor: pointer; }
+
+/* A native checkbox drawn as a switch, so keyboard and screen readers keep
+   working with no script. */
+input.switch {
+  appearance: none;
+  flex-shrink: 0;
+  width: 38px;
+  height: 22px;
+  margin: 0;
   border-radius: 999px;
-  padding: 0 8px;
+  border: 1px solid var(--border-bright);
+  background: var(--bg);
+  position: relative;
+  cursor: pointer;
+  transition: background 0.2s, border-color 0.2s, box-shadow 0.2s;
 }
+input.switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--text-dim);
+  transition: transform 0.2s, background 0.2s;
+}
+input.switch:checked {
+  background: linear-gradient(160deg, var(--accent-bright), var(--accent) 60%, #b78d3e);
+  border-color: var(--accent);
+  box-shadow: 0 0 12px var(--accent-glow);
+}
+input.switch:checked::after { transform: translateX(16px); background: #191307; }
+input.switch:focus-visible { outline: 2px solid var(--accent-bright); outline-offset: 2px; }
+input.switch:disabled { cursor: default; }
 
-/* ---------- Advanced memory notebook (Phase 21) ---------- */
+/* Section titles share the display face. */
+.nb-title {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: 1.02rem;
+  letter-spacing: 0.06em;
+  color: var(--accent-bright);
+}
+.nb-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.nb { display: flex; flex-direction: column; gap: 10px; }
+.nb-lede { margin: 6px 0 10px; font-family: var(--font-story); font-size: 1rem; line-height: 1.45; }
+.nb-hint, .nb-empty {
+  font-family: var(--font-story);
+  font-style: italic;
+  color: var(--text-dim);
+  font-size: 0.95rem;
+}
+.nb-hint {
+  padding: 10px 12px;
+  border: 1px dashed var(--border-bright);
+  border-radius: 10px;
+}
+.nb-empty { padding: 4px 2px; }
 
-.notebook-head { flex-wrap: wrap; gap: 8px; margin-top: 18px; }
-.notebook-head-tools { display: flex; gap: 6px; flex-wrap: wrap; }
-.notebook-status { color: var(--text-dim); font-size: 0.8rem; margin: 6px 0; }
-.notebook-error { color: var(--danger); font-size: 0.8rem; margin: 6px 0; }
-.notebook-form { margin: 10px 0 14px; }
-.notebook-form label.field { margin-bottom: 8px; }
-.notebook-topic {
+/* Setup card shown before the notebook starts. */
+.nb-setup {
+  padding: 16px;
+  border: 1px solid var(--accent-dim);
+  border-radius: 12px;
+  background: radial-gradient(500px 200px at 0% 0%, rgba(212, 169, 78, 0.09), transparent 70%), var(--bg-input);
+  box-shadow: 0 0 24px rgba(212, 169, 78, 0.06);
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin-top: 16px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
+  gap: 10px;
 }
-.notebook-topic-head { display: flex; align-items: baseline; gap: 8px; }
-.notebook-topic-head h4 {
-  margin: 0;
+.nb-setup-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.nb-setup-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border-left: 2px solid var(--accent);
+  background: var(--bg);
+}
+.nb-setup-list .nb-muted { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.nb-setup-name { font-family: var(--font-story); font-size: 1rem; }
+.nb-setup-list .nb-icon { margin-left: auto; }
+.nb-add-topic { align-self: flex-start; border-style: dashed; }
+.nb-setup-actions { margin-top: 4px; }
+
+/* Progress while the notebook reads the story. */
+.nb-progress { display: flex; flex-direction: column; gap: 5px; font-size: 0.8rem; color: var(--text-dim); }
+.nb-progress progress {
+  appearance: none;
+  width: 100%;
+  height: 5px;
+  border: none;
+  border-radius: 999px;
+  background: var(--bg-input);
+  overflow: hidden;
+}
+.nb-progress progress::-webkit-progress-bar { background: var(--bg-input); }
+.nb-progress progress::-webkit-progress-value {
+  background: linear-gradient(90deg, var(--accent-dim), var(--accent-bright));
+  border-radius: 999px;
+}
+.nb-progress progress::-moz-progress-bar { background: var(--accent); }
+
+/* Manage: Rebuild and Purge. */
+.nb-manage {
+  border: 1px solid rgba(208, 101, 101, 0.35);
+  border-radius: 10px;
+  background: rgba(208, 101, 101, 0.04);
+}
+.nb-manage-item { display: flex; align-items: center; gap: 12px; padding: 10px 12px; flex-wrap: wrap; }
+.nb-manage-item + .nb-manage-item { border-top: 1px solid var(--border); }
+.nb-manage-text { flex: 1; min-width: 180px; display: flex; flex-direction: column; gap: 2px; font-size: 0.85rem; }
+
+.nb-form {
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--bg-input);
+}
+.nb-form label.field { margin-bottom: 10px; }
+.nb-check { display: flex; align-items: center; gap: 8px; font-size: 0.85rem; margin-bottom: 10px; cursor: pointer; }
+
+/* Topic cards. */
+.nb-topics { display: flex; flex-direction: column; gap: 8px; }
+.nb-topic {
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--accent-dim);
+  border-radius: 10px;
+  background: var(--bg-input);
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.nb-topic:hover { border-color: var(--border-bright); border-left-color: var(--accent); }
+.nb-topic.open { border-left-color: var(--accent); box-shadow: 0 4px 18px rgba(0, 0, 0, 0.25); }
+.nb-topic.misc { border-left-color: var(--border-bright); }
+.nb-topic:focus { outline: none; }
+.nb-topic:focus-visible { outline: 2px solid var(--accent-dim); }
+.nb-topic-title, .nb-title-row { margin: 0; font-size: inherit; font-weight: inherit; }
+.nb-title-row { display: flex; align-items: center; gap: 8px; }
+.nb-title-row > button:last-child { padding: 3px 10px; font-size: 0.75rem; }
+/* The whole title line is the toggle. */
+.nb-topic-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 10px 12px 2px;
+  border: none;
+  background: none;
+  text-align: left;
+  border-radius: 10px;
+}
+.nb-title-row .nb-topic-toggle { padding: 0; flex: 1; }
+.nb-topic-toggle:hover { box-shadow: none; }
+.nb-topic-toggle:hover .nb-topic-name { color: var(--accent-bright); }
+.nb-chevron {
+  display: inline-block;
+  color: var(--accent);
+  font-size: 1.1rem;
+  line-height: 1;
+  transition: transform 0.18s;
+}
+[aria-expanded="true"] > .nb-chevron { transform: rotate(90deg); }
+.nb-topic-name {
+  flex: 1;
+  min-width: 0;
   font-family: var(--font-story);
-  font-size: 1rem;
-  font-weight: 500;
+  font-size: 1.08rem;
+  overflow-wrap: anywhere;
+  transition: color 0.15s;
+}
+.nb-title-row .nb-topic-name {
+  font-family: var(--font-display);
+  font-size: 0.95rem;
+  letter-spacing: 0.06em;
+  color: var(--accent-bright);
+}
+.nb-count {
+  min-width: 24px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+  font-size: 0.72rem;
+  text-align: center;
+}
+.nb-topic-desc {
+  padding: 0 12px 10px 33px;
+  font-family: var(--font-story);
+  font-style: italic;
+  font-size: 0.88rem;
+  color: var(--text-dim);
   overflow-wrap: anywhere;
 }
-.notebook-topic-head .dim, .notebook-entry .dim { color: var(--text-dim); font-size: 0.78rem; }
-.notebook-entry { margin-bottom: 0; }
-/* The entry text is the button that opens its history, so it reads as text. */
-.notebook-entry-text {
+.nb-topic-desc:empty { display: none; }
+.nb-topic-toggle:only-child { padding-bottom: 10px; }
+.nb-topic-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--border);
+}
+.nb-confirm { display: flex; flex-direction: column; gap: 6px; font-size: 0.85rem; }
+
+.nb-chip {
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border-bright);
+  color: var(--accent);
+  font-size: 0.7rem;
+  line-height: 1.6;
+  white-space: nowrap;
+}
+.nb-chip.live { border-color: rgba(127, 196, 140, 0.5); color: #8fd19e; background: rgba(127, 196, 140, 0.08); }
+
+/* Entries read as lines in a ledger, with a gold mark at the left. */
+.nb-entries { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.mem-basic .nb-entries { margin-top: 10px; }
+.nb-entry {
+  position: relative;
+  padding: 7px 10px 7px 18px;
+  border-radius: 8px;
+  transition: background 0.15s;
+}
+.nb-entry::before {
+  content: '';
+  position: absolute;
+  left: 6px;
+  top: 14px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--accent-dim);
+}
+.nb-entry:hover, .nb-entry:focus-within { background: rgba(255, 255, 255, 0.025); }
+.nb-entry.in-play::before { background: #8fd19e; box-shadow: 0 0 6px rgba(143, 209, 158, 0.6); }
+.nb-entry.pinned::before { background: var(--accent-bright); }
+.nb-entry.forgotten { opacity: 0.55; }
+.mem-basic .nb-entry { background: var(--bg-input); }
+.nb-entry-text {
   display: block;
   width: 100%;
   padding: 0;
   border: none;
   background: none;
   text-align: left;
-  font-size: 0.9rem;
+  font-family: var(--font-story);
+  font-size: 1rem;
+  line-height: 1.4;
   font-weight: 400;
+  color: var(--text);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.notebook-entry-text:hover { box-shadow: none; color: var(--accent-bright); }
-.notebook-history {
-  margin: 8px 0 0;
-  padding: 6px 0 0 12px;
-  border-top: 1px dashed var(--border);
-  list-style: none;
-  font-size: 0.82rem;
+button.nb-entry-text:hover { box-shadow: none; color: var(--accent-bright); }
+.nb-entry-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 3px; }
+/* The tools fade in on hover or focus. Touch screens have no hover, so they
+   stay visible there. */
+.nb-tools { display: inline-flex; gap: 2px; margin-left: auto; opacity: 0.35; transition: opacity 0.15s; }
+.nb-entry:hover .nb-tools, .nb-entry:focus-within .nb-tools { opacity: 1; }
+@media (hover: none) { .nb-tools { opacity: 1; } }
+button.nb-icon {
+  padding: 1px 7px;
+  font-size: 0.72rem;
+  border-color: transparent;
+  background: none;
+  color: var(--text-dim);
 }
-.notebook-history li { display: flex; flex-direction: column; margin-bottom: 6px; overflow-wrap: anywhere; }
-.notebook-history s { color: var(--text-dim); }
-.notebook-add { align-items: center; }
+button.nb-icon:hover { color: var(--text); border-color: var(--border); }
+button.nb-icon[aria-pressed="true"] { color: var(--accent-bright); }
+.nb-edit { display: flex; flex-direction: column; gap: 6px; }
+
+.nb-details {
+  margin-top: 8px;
+  padding: 8px 0 0 10px;
+  border-left: 1px solid var(--accent-dim);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.nb-move { display: flex; align-items: center; gap: 8px; }
+.nb-move select { width: auto; padding: 3px 8px; font-size: 0.8rem; }
+.nb-history { list-style: none; margin: 0; padding: 0; font-size: 0.85rem; }
+.nb-history li { display: flex; flex-direction: column; margin-bottom: 6px; overflow-wrap: anywhere; }
+.nb-history s { color: var(--text-dim); }
+.nb-history li.current span:last-child { color: var(--text); }
+.nb-add-entry { align-items: center; }
+.nb-add-entry button { padding: 6px 14px; }
+
+.mem-basic { border-top: 1px solid var(--border); padding-top: 14px; }
+.mem-subhead {
+  margin: 14px 0 0;
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-dim);
+}
 .story .notebook-notice {
   margin-top: 6px;
   font-family: var(--font-ui);

@@ -10,11 +10,12 @@ from collections import Counter
 from fastapi import Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from ... import auth, models, notebook, schemas, summaries
+from ... import auth, memorybank, models, notebook, schemas, summaries
 from ...context import cursors, lineage
 from ...database import get_db
 from ..settings import get_settings
 
+from .crud import start_catch_up
 from .deps import CurrentUser, current_adventure, get_row_or_404, router
 
 RECENT_CHANGE_DEPTHS = 20  # The feed notice needs only the newest turns.
@@ -263,6 +264,8 @@ def update_entry(
     current = _entry_out(db, adventure, entry)
     if payload.pinned is not None:
         entry.pinned = payload.pinned
+    if payload.topic_id is not None and payload.topic_id != entry.topic_id:
+        _move_entry(db, adventure, entry, payload.topic_id)
     if payload.text is not None:
         text = payload.text.strip()
         if not text:
@@ -271,6 +274,74 @@ def update_entry(
             notebook.player_version(db, adventure, entry, text)
     db.commit()
     return _entry_out(db, adventure, entry)
+
+
+def _move_entry(
+    db: Session, adventure: models.Adventure, entry: models.NotebookEntry, topic_id: int
+) -> None:
+    """Moves an entry to another topic.
+
+    Versions read their topic from the entry, so the whole history moves with
+    it. Going back in the story shows the entry under its new topic, because
+    the old placement was a filing mistake.
+    """
+    target = _visible_topic(db, adventure, topic_id)
+    live = sum(1 for r in notebook.current(db, adventure) if r.topic_id == target.id)
+    if live >= notebook.MAX_ENTRIES_PER_TOPIC:
+        raise HTTPException(
+            409, f"{target.name} already holds {notebook.MAX_ENTRIES_PER_TOPIC} entries."
+        )
+    entry.topic_id = target.id
+
+
+def _purge(db: Session, adventure: models.Adventure) -> None:
+    """Deletes every entry and version on every branch, and resets the cursor.
+
+    This is the one write that removes history from the log. Topics and topic
+    tombstones stay. A pass or a topic build that is running would write behind
+    the purge, so both are refused with 409 until they end.
+    """
+    T = models.NotebookTopic
+    topic_ids = {t for (t,) in db.query(T.id).filter(T.adventure_id == adventure.id)}
+    if adventure.id in memorybank._running or topic_ids & notebook._building:
+        raise HTTPException(409, "The notebook is being updated. Try again in a minute.")
+    V, E = models.NotebookVersion, models.NotebookEntry
+    db.query(V).filter(V.adventure_id == adventure.id).delete(synchronize_session=False)
+    db.query(E).filter(E.adventure_id == adventure.id).delete(synchronize_session=False)
+    cursors.NOTEBOOK.clear(adventure)
+
+
+@router.post("/{adventure_id}/notebook/purge", status_code=204)
+def purge_notebook(
+    db: Session = Depends(get_db),
+    adventure: models.Adventure = Depends(current_adventure),
+):
+    """Deletes every notebook entry. The topics stay."""
+    _purge(db, adventure)
+    db.commit()
+
+
+@router.post("/{adventure_id}/notebook/rebuild", status_code=202)
+def rebuild_notebook(
+    db: Session = Depends(get_db),
+    user: models.User = CurrentUser,
+    adventure: models.Adventure = Depends(current_adventure),
+):
+    """Purges the notebook, then reads the whole story again with the current topics.
+
+    The read is the catch-up that turning the toggle on starts, so it runs in
+    the background and keeps the catch-up's limit of `MAX_DIGEST_CHUNKS` calls.
+    The demo key is refused before anything is deleted, because the read would
+    never run on it.
+    """
+    if not adventure.advanced_memory:
+        raise HTTPException(409, "Turn Advanced memory on first")
+    if auth.resolve_provider_config(get_settings(db, user)).using_demo:
+        raise HTTPException(400, "Rebuilding the notebook needs your own API key.")
+    _purge(db, adventure)
+    db.commit()
+    start_catch_up(db, adventure)
+    return {"status": "started"}
 
 
 @router.delete("/{adventure_id}/notebook/entries/{entry_id}", status_code=204)

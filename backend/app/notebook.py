@@ -39,7 +39,8 @@ MAX_ENTRIES_PER_TOPIC = 50  # live entries
 PROMPT_ENTRIES_PER_TOPIC = 15
 # The most changes one block applies. A block is six actions, and a reply with
 # more changes than this is more likely restating the notebook than recording
-# what happened.
+# what happened. A catch-up chunk spans several blocks, and its caps scale
+# with the number of blocks it covers.
 MAX_NOTEBOOK_OPS = 6
 # The most new entries one block adds. A live model added an entry for nearly
 # every detail in a block, so the parser keeps only the first adds. Updates
@@ -293,8 +294,10 @@ def _words(text: str) -> int:
     return len(text.split())
 
 
-def parse_ops(text: str, labels: dict[str, dict], topic_names: dict[str, dict]) -> list[dict]:
-    """Returns the valid operations in a model reply, at most `MAX_NOTEBOOK_OPS`.
+def parse_ops(
+    text: str, labels: dict[str, dict], topic_names: dict[str, dict], blocks: int = 1
+) -> list[dict]:
+    """Returns the valid operations in a model reply, at most `MAX_NOTEBOOK_OPS` per block.
 
     `labels` maps each label shown in the prompt, such as `E2`, to a dict with
     `entry_id`, `text`, and `pinned`. `topic_names` maps each topic name shown,
@@ -304,9 +307,13 @@ def parse_ops(text: str, labels: dict[str, dict], topic_names: dict[str, dict]) 
     A line is dropped when its label or topic was not shown, when it updates a
     pinned entry, when its text is empty or longer than `MEMORY_MAX_WORDS`,
     when an update repeats the current text, when an add targets a full
-    topic, or when the reply already holds `MAX_NOTEBOOK_ADDS` adds. A second update of one label is dropped too, because the model
+    topic, or when the reply already holds `MAX_NOTEBOOK_ADDS` adds per
+    block. A second update of one label is dropped too, because the model
     shows no reason to prefer either. `NONE`, and any other line, matches
     nothing.
+
+    A live model wrote `UPDATE <topic>: ...` for a topic with no entries yet.
+    That line has nothing to update, so it counts as an add to that topic.
 
     Returns dicts of the form `{"op": "update", "entry_id", "text"}` or
     `{"op": "add", "topic_id", "text"}`.
@@ -314,8 +321,9 @@ def parse_ops(text: str, labels: dict[str, dict], topic_names: dict[str, dict]) 
     ops: list[dict] = []
     updated: set[int] = set()
     added: dict[int, int] = {}
+    max_ops, max_adds = MAX_NOTEBOOK_OPS * blocks, MAX_NOTEBOOK_ADDS * blocks
     for line in (text or "").splitlines():
-        if len(ops) >= MAX_NOTEBOOK_OPS:
+        if len(ops) >= max_ops:
             break
         match = _OP_LINE.match(line)
         if match is None:
@@ -323,6 +331,10 @@ def parse_ops(text: str, labels: dict[str, dict], topic_names: dict[str, dict]) 
         verb, target, body = match.group(1).upper(), match.group(2).strip(), match.group(3).strip()
         if not body or _words(body) > memorybank.MEMORY_MAX_WORDS:
             continue
+        if verb == "UPDATE" and not _LABEL.search(target):
+            empty = topic_names.get(target.lower())
+            if empty is not None and empty["live"] == 0:
+                verb = "ADD"
         if verb == "UPDATE":
             label = _LABEL.search(target)
             entry = labels.get(label.group(0).upper()) if label else None
@@ -337,7 +349,7 @@ def parse_ops(text: str, labels: dict[str, dict], topic_names: dict[str, dict]) 
             if topic is None:
                 continue
             count = topic["live"] + added.get(topic["topic_id"], 0)
-            if count >= MAX_ENTRIES_PER_TOPIC or sum(added.values()) >= MAX_NOTEBOOK_ADDS:
+            if count >= MAX_ENTRIES_PER_TOPIC or sum(added.values()) >= max_adds:
                 continue
             added[topic["topic_id"]] = added.get(topic["topic_id"], 0) + 1
             ops.append({"op": "add", "topic_id": topic["topic_id"], "text": body})
@@ -469,7 +481,8 @@ async def _read_block(
         # it. A model that read the block and found nothing answers NONE.
         return False
 
-    for op in parse_ops(reply, labels, topic_names):
+    blocks = -(-len(block) // memorybank.MEMORY_INTERVAL)  # ceiling division
+    for op in parse_ops(reply, labels, topic_names, blocks):
         if op["op"] == "add":
             entry = models.NotebookEntry(topic_id=op["topic_id"], adventure_id=adventure.id)
             db.add(entry)

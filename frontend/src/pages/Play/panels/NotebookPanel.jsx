@@ -3,7 +3,7 @@
 // The Play page reads the notebook, because the story feed needs it too. This
 // panel writes through the API and then asks the page to read it again.
 
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { api } from '../../../api'
 import { AutoTextarea } from '../../../components'
 import { useDebouncedSave } from '../../../hooks/useDebouncedSave'
@@ -11,10 +11,15 @@ import { useDebouncedSave } from '../../../hooks/useDebouncedSave'
 const MAX_TOPICS = 12
 // The pass reads a block of 6 actions once 1 more action has settled past it.
 // A smaller gap is the normal wait for the next block, not a catch-up.
+const BLOCK_GAP = 7
 const CATCH_UP_GAP = 13
 // shortcut: polls while the panel is open and work is pending. Replace with a
 // server push if the panel ever needs to update while closed.
 const POLL_MS = 5000
+// A rebuild of a short story leaves a gap below CATCH_UP_GAP, so the panel
+// polls on its own flag. A failed call never closes the gap, so the flag
+// expires.
+const REBUILD_POLL_LIMIT_MS = 180000
 
 const turnOf = (depth) => depth + 1
 
@@ -25,7 +30,7 @@ function nameProblem(name) {
   return null
 }
 
-function TopicForm({ topic, onSubmit, onCancel }) {
+function TopicForm({ topic, allowBuild = true, onSubmit, onCancel }) {
   const [name, setName] = useState(topic?.name ?? '')
   const [description, setDescription] = useState(topic?.description ?? '')
   const [build, setBuild] = useState(true)
@@ -42,7 +47,7 @@ function TopicForm({ topic, onSubmit, onCancel }) {
     setSaving(true)
     setError(null)
     try {
-      await onSubmit({ name: name.trim(), description: description.trim() }, build)
+      await onSubmit({ name: name.trim(), description: description.trim() }, allowBuild && build)
     } catch (err) {
       setError(err.message)
       setSaving(false)
@@ -50,7 +55,7 @@ function TopicForm({ topic, onSubmit, onCancel }) {
   }
 
   return (
-    <form className="notebook-form" onSubmit={submit}>
+    <form className="nb-form" onSubmit={submit}>
       <label className="field">
         <span className="label">Topic name</span>
         <input type="text" autoFocus maxLength={80} value={name} placeholder="Gwen"
@@ -62,22 +67,105 @@ function TopicForm({ topic, onSubmit, onCancel }) {
           placeholder="The ranger: her loyalties, debts, and injuries"
           onChange={(e) => setDescription(e.target.value)} />
       </label>
-      {!topic && (
-        <label className="script-attach">
+      {!topic && allowBuild && (
+        <label className="nb-check">
           <input type="checkbox" checked={build} onChange={(e) => setBuild(e.target.checked)} />
-          <span>Build from the story so far</span>
+          <span>Fill it from the story so far</span>
         </label>
       )}
-      {error && <div className="notebook-error" role="alert">{error}</div>}
-      <div className="branch-tools">
-        <button type="submit" disabled={saving}>{topic ? 'Save' : 'Add topic'}</button>
+      {error && <div className="nb-error" role="alert">{error}</div>}
+      <div className="nb-row">
+        <button type="submit" className="primary" disabled={saving}>{topic ? 'Save' : 'Add topic'}</button>
         <button type="button" onClick={onCancel}>Cancel</button>
       </div>
     </form>
   )
 }
 
-function EntryRow({ advId, notebook, entry, inPlay, onChange, onDelete }) {
+// Shown when the player turns Advanced memory on. Nothing reads the story
+// until Start, so the first read files entries under the player's topics
+// instead of putting everything in Misc.
+function NotebookSetup({ advId, onStart, onCancel }) {
+  const [topics, setTopics] = useState(null)
+  const [adding, setAdding] = useState(false)
+  const [starting, setStarting] = useState(false)
+  const [error, setError] = useState(null)
+
+  const load = useCallback(
+    () => api.getNotebook(advId)
+      .then((nb) => setTopics(nb.topics.filter((t) => !t.is_misc)))
+      .catch((err) => setError(err.message)),
+    [advId],
+  )
+  useEffect(() => { load() }, [load])
+
+  const create = async (data) => {
+    await api.createNotebookTopic(advId, data)
+    setAdding(false)
+    await load()
+  }
+
+  const remove = async (topicId) => {
+    try {
+      await api.deleteNotebookTopic(advId, topicId)
+      await load()
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  const start = async () => {
+    setStarting(true)
+    setError(null)
+    try {
+      await onStart()
+    } catch (err) {
+      setError(err.message)
+      setStarting(false)
+    }
+  }
+
+  return (
+    <section className="nb-setup" aria-labelledby="nb-setup-title">
+      <h3 id="nb-setup-title" className="nb-title">Set up your notebook</h3>
+      <p className="nb-lede">
+        Add the people, places, and threads you want tracked. When you start, the
+        AI reads the story once and files what matters under these topics.
+        Important facts that fit none of them go to Misc.
+      </p>
+      {topics === null && !error && <div className="nb-muted">Loading…</div>}
+      {topics?.length > 0 && (
+        <ul className="nb-setup-list">
+          {topics.map((t) => (
+            <li key={t.id}>
+              <span className="nb-setup-name">{t.name}</span>
+              {t.description && <span className="nb-muted">{t.description}</span>}
+              <button type="button" className="nb-icon" aria-label={`Remove ${t.name}`}
+                title="Remove" onClick={() => remove(t.id)}>✕</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {adding ? (
+        <TopicForm allowBuild={false} onSubmit={create} onCancel={() => setAdding(false)} />
+      ) : (
+        <button type="button" className="nb-add-topic" onClick={() => setAdding(true)}
+          disabled={topics?.length >= MAX_TOPICS}>+ Add a topic</button>
+      )}
+      {topics?.length === 0 && (
+        <div className="nb-muted">With no topics, everything goes to Misc.</div>
+      )}
+      {error && <div className="nb-error" role="alert">{error}</div>}
+      <div className="nb-row nb-setup-actions">
+        <button type="button" className="primary" disabled={starting || topics === null}
+          onClick={start}>Start notebook</button>
+        <button type="button" onClick={onCancel}>Cancel</button>
+      </div>
+    </section>
+  )
+}
+
+function EntryRow({ advId, notebook, entry, topics, inPlay, onChange, onDelete }) {
   const [open, setOpen] = useState(false)
   // The history is cached against the notebook read it came from, so a reload
   // after a turn, an undo, or a branch switch fetches it again.
@@ -107,74 +195,245 @@ function EntryRow({ advId, notebook, entry, inPlay, onChange, onDelete }) {
     setDraft(null)
   }
 
-  const historyId = `nb-history-${entry.id}`
+  const detailsId = `nb-details-${entry.id}`
   return (
-    <div className="memory-row notebook-entry">
+    <li className={`nb-entry${inPlay ? ' in-play' : ''}${entry.pinned ? ' pinned' : ''}`}>
       {draft !== null ? (
-        <div className="action-edit" style={{ margin: 0 }}>
+        <div className="nb-edit">
           <AutoTextarea autoFocus value={draft} rows={2} maxLength={5000}
             aria-label="Entry text" onChange={(e) => edit(e.target.value)} />
-          <div className="edit-buttons">
+          <div className="nb-row">
             <button className="primary" onClick={finish}>Done</button>
-            <span className="dim">Saves as you type.</span>
+            <span className="nb-muted">Saves as you type.</span>
           </div>
         </div>
       ) : (
-        <button type="button" className="notebook-entry-text" aria-expanded={open}
-          aria-controls={historyId} onClick={() => setOpen(!open)}>
+        <button type="button" className="nb-entry-text" aria-expanded={open}
+          aria-controls={detailsId} onClick={() => setOpen(!open)}>
           {entry.text}
         </button>
       )}
-      <div className="memory-meta">
-        {inPlay && <span className="memory-badge">In play this turn</span>}
+      <div className="nb-entry-meta">
+        {inPlay && <span className="nb-chip live">In play</span>}
+        {entry.pinned && <span className="nb-chip">Pinned</span>}
         {entry.depth != null && (
-          <span className="memory-badge">
-            {entry.history_count > 1 ? 'Updated' : 'New'} turn {turnOf(entry.depth)}
+          <span className="nb-muted">
+            {entry.history_count > 1 ? 'Updated' : 'Added'} turn {turnOf(entry.depth)}
+            {entry.author === 'player' && ' · by you'}
           </span>
         )}
-        {entry.pinned && <span className="memory-badge">📌 Pinned</span>}
-        <span className="action-tools">
-          <button aria-pressed={entry.pinned}
+        <span className="nb-tools">
+          <button className="nb-icon" aria-pressed={entry.pinned}
             title={entry.pinned ? 'Unpin' : 'Pin (always included, and the AI leaves it alone)'}
             aria-label={entry.pinned ? 'Unpin entry' : 'Pin entry'}
             onClick={() => onChange({ pinned: !entry.pinned })}>📌</button>
           {draft === null && (
-            <button title="Edit" aria-label="Edit entry" onClick={() => setDraft(entry.text)}>✎</button>
+            <button className="nb-icon" title="Edit" aria-label="Edit entry"
+              onClick={() => setDraft(entry.text)}>✎</button>
           )}
-          <button title="Delete" aria-label="Delete entry" onClick={onDelete}>✕</button>
+          <button className="nb-icon" title="Delete" aria-label="Delete entry"
+            onClick={onDelete}>✕</button>
         </span>
       </div>
       {open && (
-        <ol id={historyId} className="notebook-history">
-          {!fresh && <li className="dim">Loading…</li>}
-          {fresh?.error && <li className="notebook-error">{fresh.error}</li>}
-          {fresh?.list?.map((v, i) => {
-            const text = v.deleted ? <em>deleted</em> : v.text
-            return (
-              <li key={v.id}>
-                <span className="dim">
-                  Turn {v.depth == null ? '?' : turnOf(v.depth)} · {v.author === 'ai' ? 'AI' : 'You'}
-                </span>
-                {/* The last version is the current text. */}
-                {i < fresh.list.length - 1 ? <s>{text}</s> : <span>{text}</span>}
-              </li>
-            )
-          })}
-        </ol>
+        <div id={detailsId} className="nb-details">
+          <label className="nb-move">
+            <span className="nb-muted">Move to</span>
+            <select value={entry.topic_id} onChange={(e) => onChange({ topic_id: Number(e.target.value) })}>
+              {topics.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+            </select>
+          </label>
+          <ol className="nb-history" aria-label="History">
+            {!fresh && <li className="nb-muted">Loading…</li>}
+            {fresh?.error && <li className="nb-error">{fresh.error}</li>}
+            {fresh?.list?.map((v, i) => {
+              const text = v.deleted ? <em>deleted</em> : v.text
+              const last = i === fresh.list.length - 1
+              return (
+                <li key={v.id} className={last ? 'current' : ''}>
+                  <span className="nb-muted">
+                    Turn {v.depth == null ? '?' : turnOf(v.depth)} · {v.author === 'ai' ? 'AI' : 'You'}
+                  </span>
+                  {/* The last version is the current text. */}
+                  {last ? <span>{text}</span> : <s>{text}</s>}
+                </li>
+              )
+            })}
+          </ol>
+        </div>
       )}
+    </li>
+  )
+}
+
+// Rebuild and Purge, each behind its own confirmation.
+function ManageTools({ entryCount, onRebuild, onPurge }) {
+  const [confirming, setConfirming] = useState(null) // 'rebuild' | 'purge'
+  const [busy, setBusy] = useState(false)
+
+  const go = async (work) => {
+    setBusy(true)
+    try {
+      await work()
+      setConfirming(null)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const items = [
+    {
+      key: 'rebuild', label: 'Rebuild from story', action: onRebuild,
+      text: 'Deletes every entry, then rereads the whole story with your current topics. Uses up to 30 model calls on your key.',
+      confirm: `Delete all ${entryCount} entries and reread the story?`, yes: 'Yes, rebuild',
+    },
+    {
+      key: 'purge', label: 'Purge entries', action: onPurge,
+      text: 'Deletes every entry and its history on all branches. Your topics stay. This cannot be undone.',
+      confirm: `Delete all ${entryCount} entries for good?`, yes: 'Yes, purge',
+    },
+  ]
+
+  return (
+    <div className="nb-manage">
+      {items.map((item) => (
+        <div key={item.key} className="nb-manage-item">
+          {confirming === item.key ? (
+            <>
+              <div className="nb-manage-text" role="alert">{item.confirm}</div>
+              <div className="nb-row">
+                <button type="button" className="danger" disabled={busy}
+                  onClick={() => go(item.action)}>{item.yes}</button>
+                <button type="button" onClick={() => setConfirming(null)}>Cancel</button>
+              </div>
+            </>
+          ) : (
+            <>
+              <div className="nb-manage-text">
+                <strong>{item.label}</strong>
+                <span className="nb-muted">{item.text}</span>
+              </div>
+              <button type="button" className="danger"
+                onClick={() => setConfirming(item.key)}>{item.key === 'rebuild' ? 'Rebuild' : 'Purge'}</button>
+            </>
+          )}
+        </div>
+      ))}
     </div>
+  )
+}
+
+function TopicCard({ advId, notebook, topic, topics, open, onToggle, changed, inPlayIds, run,
+  onBuild, note }) {
+  const [editing, setEditing] = useState(false)
+  const [confirming, setConfirming] = useState(false)
+  const [draft, setDraft] = useState(null) // new entry text, null while closed
+  const count = topic.entries.length
+  const showNote = note && !(note.building && count > 0)
+  const bodyId = `nb-topic-body-${topic.id}`
+
+  const addEntry = async (e) => {
+    e.preventDefault()
+    if (!draft.trim()) return
+    await run(() => api.createNotebookEntry(advId, topic.id, draft.trim()))
+    setDraft(null)
+  }
+
+  return (
+    <section id={`nb-topic-${topic.id}`} tabIndex={-1}
+      className={`nb-topic${open ? ' open' : ''}${topic.is_misc ? ' misc' : ''}`}>
+      <h4 className="nb-topic-title">
+        <button type="button" className="nb-topic-toggle" aria-expanded={open}
+          aria-controls={bodyId} onClick={onToggle}>
+          <span className="nb-chevron" aria-hidden="true">›</span>
+          <span className="nb-topic-name">{topic.name}</span>
+          {changed && <span className="nb-chip live">Updated</span>}
+          <span className="nb-count" aria-label={`${count} ${count === 1 ? 'entry' : 'entries'}`}>
+            {count}
+          </span>
+        </button>
+      </h4>
+      <div className="nb-topic-desc">
+        {topic.is_misc ? 'Important facts that fit no other topic.' : topic.description}
+      </div>
+
+      {open && (
+        <div id={bodyId} className="nb-topic-body">
+          {editing ? (
+            <TopicForm topic={topic} onCancel={() => setEditing(false)}
+              onSubmit={async (data) => {
+                await api.updateNotebookTopic(advId, topic.id, data)
+                setEditing(false)
+                await run(async () => {})
+              }} />
+          ) : confirming ? (
+            <div className="nb-confirm" role="alert">
+              <span>Delete this topic from this turn on? Going back before now shows it again.</span>
+              <div className="nb-row">
+                <button type="button" className="danger" onClick={() => {
+                  setConfirming(false)
+                  run(() => api.deleteNotebookTopic(advId, topic.id))
+                }}>Delete</button>
+                <button type="button" onClick={() => setConfirming(false)}>Keep</button>
+              </div>
+            </div>
+          ) : (
+            <div className="nb-row nb-topic-tools">
+              <button type="button" aria-expanded={draft !== null}
+                onClick={() => setDraft(draft === null ? '' : null)}>+ Entry</button>
+              {!topic.is_misc && (
+                <>
+                  {count === 0 && (
+                    <button type="button" onClick={() => onBuild(topic.id)}>Fill from story</button>
+                  )}
+                  <button type="button" onClick={() => setEditing(true)}>Edit</button>
+                  <button type="button" className="danger" onClick={() => setConfirming(true)}>
+                    Delete
+                  </button>
+                </>
+              )}
+            </div>
+          )}
+          {showNote && (
+            <div className={note.error ? 'nb-error' : 'nb-muted'}
+              role={note.error ? 'alert' : 'status'}>{note.text}</div>
+          )}
+          {draft !== null && (
+            <form className="input-bar nb-add-entry" onSubmit={addEntry}>
+              <input type="text" autoFocus maxLength={5000} value={draft}
+                aria-label={`New entry in ${topic.name}`} placeholder="Add an entry…"
+                onChange={(e) => setDraft(e.target.value)} />
+              <button type="submit">Add</button>
+            </form>
+          )}
+          {count === 0 ? (
+            <div className="nb-empty">Nothing recorded yet.</div>
+          ) : (
+            <ul className="nb-entries">
+              {topic.entries.map((entry) => (
+                <EntryRow key={entry.id} advId={advId} notebook={notebook}
+                  entry={{ ...entry, topic_id: topic.id }} topics={topics}
+                  inPlay={!!inPlayIds?.has(entry.id)}
+                  onChange={(data) => run(() => api.updateNotebookEntry(advId, entry.id, data))}
+                  onDelete={() => run(() => api.deleteNotebookEntry(advId, entry.id))} />
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
+    </section>
   )
 }
 
 function NotebookPanel({ advId, notebook, onReload, lastAiId, focusTopicId, onFocused }) {
   const [adding, setAdding] = useState(false)
-  const [editingTopic, setEditingTopic] = useState(null)
-  const [confirming, setConfirming] = useState(null)
-  const [addingEntry, setAddingEntry] = useState(null) // { topicId, text }
+  const [managing, setManaging] = useState(false)
   // One line under a topic: a build that started, or an error.
   const [topicNotes, setTopicNotes] = useState({})
   const [error, setError] = useState(null)
   const [inPlay, setInPlay] = useState(null) // { of: lastAiId, ids: Set }
+  const [openIds, setOpenIds] = useState(null) // Set, filled on the first read
+  const [rebuilding, setRebuilding] = useState(false)
 
   // The entries the newest turn retrieved come from that turn's stored
   // context, the same record Insights reads.
@@ -190,9 +449,18 @@ function NotebookPanel({ advId, notebook, onReload, lastAiId, focusTopicId, onFo
   }, [advId, lastAiId])
   const inPlayIds = inPlay?.of === lastAiId ? inPlay.ids : null
 
-  const topics = notebook?.topics ?? []
-  const catchingUp = !!notebook
-    && notebook.head_depth - notebook.cursor_depth >= CATCH_UP_GAP
+  // Misc goes last, because it holds only what fits no other topic.
+  const topics = [...(notebook?.topics ?? [])].sort((a, b) => a.is_misc - b.is_misc)
+  // The topics the newest pass changed open on the first read.
+  const changedIds = new Set(notebook?.recent_changes?.[0]?.changes.map((c) => c.topic_id))
+  useEffect(() => {
+    if (notebook && openIds === null) {
+      setOpenIds(new Set(notebook.recent_changes?.[0]?.changes.map((c) => c.topic_id)))
+    }
+  }, [notebook, openIds])
+
+  const gap = notebook ? notebook.head_depth - notebook.cursor_depth : 0
+  const catchingUp = gap >= CATCH_UP_GAP || (rebuilding && gap >= BLOCK_GAP)
   const building = topics.some((t) => topicNotes[t.id]?.building && t.entries.length === 0)
   const pending = catchingUp || building
 
@@ -202,9 +470,16 @@ function NotebookPanel({ advId, notebook, onReload, lastAiId, focusTopicId, onFo
     return () => clearTimeout(timer)
   }, [pending, notebook, onReload])
 
+  useEffect(() => {
+    if (!rebuilding) return undefined
+    const timer = setTimeout(() => setRebuilding(false), REBUILD_POLL_LIMIT_MS)
+    return () => clearTimeout(timer)
+  }, [rebuilding])
+
   // "view" in the story feed names a topic to show.
   useEffect(() => {
     if (focusTopicId == null || !notebook) return
+    setOpenIds((ids) => new Set(ids ?? []).add(focusTopicId))
     const el = document.getElementById(`nb-topic-${focusTopicId}`)
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'start' })
@@ -232,9 +507,9 @@ function NotebookPanel({ advId, notebook, onReload, lastAiId, focusTopicId, onFo
   const build = async (topicId) => {
     try {
       await api.buildNotebookTopic(advId, topicId)
-      note(topicId, 'Building from the story. Entries appear here as it reads.', { building: true })
+      note(topicId, 'Reading the story. Entries appear here as it goes.', { building: true })
     } catch (err) {
-      note(topicId, `Build failed: ${err.message}`, { error: true })
+      note(topicId, `Could not fill the topic: ${err.message}`, { error: true })
     }
   }
 
@@ -242,123 +517,78 @@ function NotebookPanel({ advId, notebook, onReload, lastAiId, focusTopicId, onFo
   const createTopic = async (data, buildIt) => {
     const topic = await api.createNotebookTopic(advId, data)
     setAdding(false)
+    setOpenIds((ids) => new Set(ids ?? []).add(topic.id))
     await onReload()
     if (buildIt) await build(topic.id)
   }
 
-  const updateTopic = async (topic, data) => {
-    await api.updateNotebookTopic(advId, topic.id, data)
-    setEditingTopic(null)
-    await onReload()
-  }
-
-  const addEntry = async (e) => {
-    e.preventDefault()
-    const { topicId, text } = addingEntry
-    if (!text.trim()) return
-    try {
-      await api.createNotebookEntry(advId, topicId, text.trim())
-      setAddingEntry(null)
-      await onReload()
-    } catch (err) {
-      note(topicId, err.message, { error: true })
-    }
-  }
+  const toggle = (topicId) => setOpenIds((ids) => {
+    const next = new Set(ids ?? [])
+    if (next.has(topicId)) next.delete(topicId)
+    else next.add(topicId)
+    return next
+  })
 
   const playerTopics = topics.filter((t) => !t.is_misc).length
+  const entryCount = topics.reduce((n, t) => n + t.entries.length, 0)
+  const allTopics = topics.map(({ id, name }) => ({ id, name }))
 
   return (
-    <div className="notebook">
-      <div className="page-header notebook-head">
-        <h3 style={{ margin: 0 }}>Notebook</h3>
-        <div className="notebook-head-tools">
-          <button onClick={onReload}>Refresh</button>
-          <button aria-expanded={adding} disabled={playerTopics >= MAX_TOPICS}
-            onClick={() => setAdding(!adding)}>
-            + Topic · {playerTopics} of {MAX_TOPICS}
+    <section className="nb" aria-labelledby="nb-title">
+      <div className="nb-head">
+        <div>
+          <h3 id="nb-title" className="nb-title">Notebook</h3>
+          <div className="nb-muted">
+            {playerTopics} of {MAX_TOPICS} topics · {entryCount} {entryCount === 1 ? 'entry' : 'entries'}
+          </div>
+        </div>
+        <div className="nb-row">
+          <button type="button" aria-expanded={adding} disabled={playerTopics >= MAX_TOPICS}
+            onClick={() => setAdding(!adding)}>+ Topic</button>
+          <button type="button" aria-expanded={managing} onClick={() => setManaging(!managing)}>
+            Manage
           </button>
         </div>
       </div>
+
       {catchingUp && (
-        <div className="notebook-status" role="status">
-          Catching up: turn {turnOf(notebook.cursor_depth)} of {turnOf(notebook.head_depth)}
+        <div className="nb-progress" role="status">
+          <span>
+            Reading the story: turn {turnOf(Math.max(notebook.cursor_depth, 0))} of {turnOf(notebook.head_depth)}
+          </span>
+          <progress max={notebook.head_depth + 1} value={Math.max(notebook.cursor_depth + 1, 0)} />
         </div>
       )}
+      {managing && (
+        <ManageTools entryCount={entryCount}
+          onRebuild={() => run(async () => {
+            await api.rebuildNotebook(advId)
+            setRebuilding(true)
+            setManaging(false)
+          })}
+          onPurge={() => run(async () => {
+            await api.purgeNotebook(advId)
+            setManaging(false)
+          })} />
+      )}
       {adding && <TopicForm onSubmit={createTopic} onCancel={() => setAdding(false)} />}
-      {error && <div className="notebook-error" role="alert">{error}</div>}
+      {error && <div className="nb-error" role="alert">{error}</div>}
+      {playerTopics === 0 && !adding && (
+        <div className="nb-hint">
+          Add topics for the people, places, and threads you care about. Until
+          then, only Misc is filled.
+        </div>
+      )}
 
-      {topics.map((topic) => {
-        const count = topic.entries.length
-        const topicNote = topicNotes[topic.id]
-        const showNote = topicNote && !(topicNote.building && count > 0)
-        const headingId = `nb-topic-name-${topic.id}`
-        return (
-          <section key={topic.id} id={`nb-topic-${topic.id}`} className="notebook-topic"
-            aria-labelledby={headingId} tabIndex={-1}>
-            <div className="notebook-topic-head">
-              <h4 id={headingId}>{topic.name}</h4>
-              <span className="dim">{count} {count === 1 ? 'entry' : 'entries'}</span>
-            </div>
-            {topic.is_misc && (
-              <div className="branch-meta">Important facts that fit no other topic.</div>
-            )}
-            {!topic.is_misc && topic.description && (
-              <div className="branch-meta">{topic.description}</div>
-            )}
-
-            {editingTopic === topic.id ? (
-              <TopicForm topic={topic} onSubmit={(data) => updateTopic(topic, data)}
-                onCancel={() => setEditingTopic(null)} />
-            ) : confirming === topic.id ? (
-              <div className="branch-confirm">
-                <span>Delete this topic from this turn on? Going back before now shows it again.</span>
-                <button type="button" className="danger" onClick={() => {
-                  setConfirming(null)
-                  run(() => api.deleteNotebookTopic(advId, topic.id))
-                }}>Delete</button>
-                <button type="button" onClick={() => setConfirming(null)}>Keep</button>
-              </div>
-            ) : (
-              <div className="branch-tools">
-                <button type="button" aria-expanded={addingEntry?.topicId === topic.id}
-                  onClick={() => setAddingEntry(addingEntry?.topicId === topic.id
-                    ? null : { topicId: topic.id, text: '' })}>+ Entry</button>
-                {!topic.is_misc && (
-                  <>
-                    {count === 0 && (
-                      <button type="button" onClick={() => build(topic.id)}>Build from story</button>
-                    )}
-                    <button type="button" onClick={() => setEditingTopic(topic.id)}>Edit topic</button>
-                    <button type="button" className="danger"
-                      onClick={() => setConfirming(topic.id)}>Delete</button>
-                  </>
-                )}
-              </div>
-            )}
-            {showNote && (
-              <div className={topicNote.error ? 'notebook-error' : 'notebook-status'}
-                role={topicNote.error ? 'alert' : 'status'}>{topicNote.text}</div>
-            )}
-
-            {addingEntry?.topicId === topic.id && (
-              <form className="input-bar notebook-add" onSubmit={addEntry}>
-                <input type="text" autoFocus maxLength={5000} value={addingEntry.text}
-                  aria-label={`New entry in ${topic.name}`} placeholder="Add an entry…"
-                  onChange={(e) => setAddingEntry({ ...addingEntry, text: e.target.value })} />
-                <button type="submit">Add</button>
-              </form>
-            )}
-
-            {topic.entries.map((entry) => (
-              <EntryRow key={entry.id} advId={advId} notebook={notebook} entry={entry}
-                inPlay={!!inPlayIds?.has(entry.id)}
-                onChange={(data) => run(() => api.updateNotebookEntry(advId, entry.id, data))}
-                onDelete={() => run(() => api.deleteNotebookEntry(advId, entry.id))} />
-            ))}
-          </section>
-        )
-      })}
-    </div>
+      <div className="nb-topics">
+        {topics.map((topic) => (
+          <TopicCard key={topic.id} advId={advId} notebook={notebook} topic={topic}
+            topics={allTopics} open={!!openIds?.has(topic.id)} onToggle={() => toggle(topic.id)}
+            changed={changedIds.has(topic.id)} inPlayIds={inPlayIds} run={run}
+            onBuild={build} note={topicNotes[topic.id]} />
+        ))}
+      </div>
+    </section>
   )
 }
 
@@ -384,4 +614,4 @@ function NotebookNotice({ changes, onView }) {
   )
 }
 
-export { NotebookPanel, NotebookNotice }
+export { NotebookPanel, NotebookNotice, NotebookSetup }

@@ -6,7 +6,7 @@ import pytest
 from fastapi import Depends
 from fastapi.testclient import TestClient
 
-from app import auth, models, notebook
+from app import auth, memorybank, models, notebook
 from app.database import Base, SessionLocal, engine, get_db
 from app.main import app
 
@@ -113,3 +113,49 @@ def test_a_topic_name_with_a_colon_or_comma_is_refused(client):
     for name in ("Gwen: ranger", "Gwen, ranger", "   "):
         r = client.post(f"{client.base}/notebook/topics", json={"name": name})
         assert r.status_code == 422, name
+
+
+def add_entry(client, topic_id, text) -> int:
+    r = client.post(f"{client.base}/notebook/topics/{topic_id}/entries", json={"text": text})
+    assert r.status_code == 201, r.text
+    return r.json()["id"]
+
+
+def test_moving_an_entry_moves_its_whole_history(client):
+    client.patch(client.base, json={"advanced_memory": True})
+    gwen = client.post(f"{client.base}/notebook/topics", json={"name": "Gwen"}).json()["id"]
+    entry_id = add_entry(client, misc_id(client), "Gwen owes the guild money.")
+
+    r = client.patch(f"{client.base}/notebook/entries/{entry_id}", json={"topic_id": gwen})
+    assert r.status_code == 200, r.text
+    by_name = {t["name"]: [e["id"] for e in t["entries"]] for t in topics(client)}
+    assert by_name == {"Gwen": [entry_id], "Misc": []}
+
+
+def test_purge_deletes_every_entry_and_keeps_the_topics(client, monkeypatch):
+    client.patch(client.base, json={"advanced_memory": True})
+    gwen = client.post(f"{client.base}/notebook/topics", json={"name": "Gwen"}).json()["id"]
+    add_entry(client, gwen, "Gwen carries a bow.")
+    add_entry(client, misc_id(client), "The bridge is out.")
+
+    # A running pass would write behind the purge, so it is refused.
+    monkeypatch.setattr(memorybank, "_running", {int(client.base.rsplit("/", 1)[1])})
+    assert client.post(f"{client.base}/notebook/purge").status_code == 409
+    monkeypatch.setattr(memorybank, "_running", set())
+
+    assert client.post(f"{client.base}/notebook/purge").status_code == 204
+    assert sorted((t["name"], t["entries"]) for t in topics(client)) == [("Gwen", []), ("Misc", [])]
+    assert client.get(f"{client.base}/notebook").json()["cursor_depth"] == -1
+
+
+def test_rebuild_purges_and_starts_the_catch_up(client, monkeypatch):
+    started = []
+    monkeypatch.setattr(memorybank, "schedule_post_turn", lambda a: started.append(a.id))
+    assert client.post(f"{client.base}/notebook/rebuild").status_code == 409  # mode off
+
+    client.patch(client.base, json={"advanced_memory": True})
+    add_entry(client, misc_id(client), "The bridge is out.")
+    started.clear()
+    assert client.post(f"{client.base}/notebook/rebuild").status_code == 202
+    assert topics(client)[0]["entries"] == []
+    assert len(started) == 1

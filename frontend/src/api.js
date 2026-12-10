@@ -244,6 +244,10 @@ export const api = {
     request(`/adventures/${advId}/notebook/entries/${entryId}`, { method: 'PATCH', body: JSON.stringify(data) }),
   deleteNotebookEntry: (advId, entryId) =>
     request(`/adventures/${advId}/notebook/entries/${entryId}`, { method: 'DELETE' }),
+  // Both delete every entry on every branch. Rebuild then rereads the story in
+  // the background, so it returns before any entry is written.
+  purgeNotebook: (advId) => request(`/adventures/${advId}/notebook/purge`, { method: 'POST' }),
+  rebuildNotebook: (advId) => request(`/adventures/${advId}/notebook/rebuild`, { method: 'POST' }),
 
   listAdventureScripts: (advId) => request(`/adventures/${advId}/scripts`),
   updateAdventureScript: (advId, scriptId, data) =>
