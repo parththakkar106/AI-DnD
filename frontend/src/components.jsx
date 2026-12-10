@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { api } from './api'
 
@@ -261,8 +261,16 @@ export function extractPlaceholders(...texts) {
 export function BeginAdventureModal({ title, names = [], onSubmit, onCancel }) {
   const [persona, setPersona] = useState({ name: '', pronouns: '', desc: '' })
   const [values, setValues] = useState(Object.fromEntries(names.map((n) => [n, ''])))
+  const titleId = useId()
 
   const setField = (field, value) => setPersona((p) => ({ ...p, [field]: value }))
+
+  // Esc cancels, like a click on the overlay.
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onCancel() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onCancel])
 
   const submit = (e) => {
     e.preventDefault()
@@ -271,8 +279,9 @@ export function BeginAdventureModal({ title, names = [], onSubmit, onCancel }) {
 
   return (
     <div className="modal-overlay" onClick={onCancel}>
-      <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
-        <h2>{title}</h2>
+      <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={submit}
+        role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <h2 id={titleId}>{title}</h2>
         <p className="modal-hint">
           Who are you playing as? Leave these blank to play as an unnamed character.
         </p>
@@ -436,7 +445,7 @@ export function AuthModal({ mode: initialMode, onClose, onAuthed, retentionDays,
   return (
     <div className="modal-overlay" onClick={onClose}>
       <form className="modal auth-modal" onClick={(e) => e.stopPropagation()} onSubmit={submit}
-        aria-labelledby="auth-title">
+        role="dialog" aria-modal="true" aria-labelledby="auth-title">
         <div className="auth-crest" aria-hidden="true">❖</div>
         <h2 id="auth-title">{registering ? 'Create an account' : 'Welcome back'}</h2>
         <p className="modal-hint auth-hint">

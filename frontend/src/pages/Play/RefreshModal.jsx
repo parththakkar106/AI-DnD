@@ -6,7 +6,7 @@
 // a placeholder since. The update overwrites plot text and scenario-derived
 // cards, so nothing happens until you press Update.
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { FIELD_LABELS, clip } from './format'
 
@@ -18,6 +18,13 @@ function RefreshModal({ plan, onConfirm, onCancel }) {
   const { added = [], updated = [], removed = [] } = plan.cards || {}
   const world = plan.world_state || {}
   const fields = Object.entries(plan.fields || {})
+
+  // Esc cancels, like a click on the overlay.
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onCancel() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onCancel])
 
   const submit = (e) => {
     e.preventDefault()
@@ -32,8 +39,9 @@ function RefreshModal({ plan, onConfirm, onCancel }) {
   // opened from a drawer or panel.
   return createPortal(
     <div className="modal-overlay" onClick={onCancel}>
-      <form className="modal refresh-modal" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
-        <h2>Update from scenario</h2>
+      <form className="modal refresh-modal" onClick={(e) => e.stopPropagation()} onSubmit={submit}
+        role="dialog" aria-modal="true" aria-labelledby="refresh-title">
+        <h2 id="refresh-title">Update from scenario</h2>
         {!plan.has_changes ? (
           <p className="modal-hint">
             This adventure already matches “{plan.scenario_title}”. Nothing to update.
