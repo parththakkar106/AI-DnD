@@ -16,7 +16,10 @@ function PlotPanel({ adventure, setAdventure, onWorldStateChanged }) {
 
   const setField = (field, value) => {
     setAdventure({ ...adventure, [field]: value })
-    debounceSave(field, () => api.updateAdventure(adventure.id, { [field]: value }))
+    // The text on screen already shows the edit, so a failed save has to say
+    // so or the player believes it was kept.
+    debounceSave(field, () => api.updateAdventure(adventure.id, { [field]: value })
+      .catch((err) => toast(`Not saved: ${err.message}`, 'error')))
   }
 
   const { addCard, updateCard, deleteCard, exportCards, importCards } = useStoryCards(

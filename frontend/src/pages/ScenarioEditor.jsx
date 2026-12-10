@@ -30,11 +30,20 @@ export default function ScenarioEditor() {
     api.listScripts().then(setAllScripts).catch(() => {})
   }, [id, navigate])
 
+  // A failed save stays on screen until the next one succeeds. The form
+  // already shows the edit, so a status that fades would let it pass unseen.
+  const saveFailed = (err) => setStatus(`Save failed: ${err.message}`)
+
   const setField = (field, value) => {
     const next = { ...scenario, [field]: value }
     setScenario(next)
     debounceSave(field, async () => {
-      await api.updateScenario(id, { [field]: value })
+      try {
+        await api.updateScenario(id, { [field]: value })
+      } catch (err) {
+        saveFailed(err)
+        return
+      }
       setStatus('Saved')
       setTimeout(() => setStatus(''), 1500)
     })
@@ -45,7 +54,12 @@ export default function ScenarioEditor() {
   const setFields = (patch) => {
     setScenario((prev) => ({ ...prev, ...patch }))
     debounceSave('art', async () => {
-      await api.updateScenario(id, patch)
+      try {
+        await api.updateScenario(id, patch)
+      } catch (err) {
+        saveFailed(err)
+        return
+      }
       setStatus('Saved')
       setTimeout(() => setStatus(''), 1500)
     })
@@ -85,7 +99,12 @@ export default function ScenarioEditor() {
   }
 
   const saveSchema = async (parsed) => {
-    await api.updateScenario(id, { stat_schema: parsed })
+    try {
+      await api.updateScenario(id, { stat_schema: parsed })
+    } catch (err) {
+      saveFailed(err)
+      return
+    }
     setScenario((s) => ({ ...s, stat_schema: parsed }))
     setStatus('Saved')
     setTimeout(() => setStatus(''), 1500)

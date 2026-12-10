@@ -23,7 +23,7 @@ function useStoryCards(owner, setOwner, link, fileBase) {
     debounceSave(`card-${card.id}`, () => {
       api.updateStoryCard(card.id, {
         name: card.name, type: card.type, keys: card.keys, entry: card.entry, notes: card.notes,
-      })
+      }).catch((err) => toast(`Card not saved: ${err.message}`, 'error'))
     })
   }
 

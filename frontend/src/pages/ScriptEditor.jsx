@@ -35,7 +35,14 @@ export default function ScriptEditor() {
   const setField = (field, value) => {
     setScript((prev) => ({ ...prev, [field]: value }))
     debounceSave(field, async () => {
-      await api.updateScript(id, { [field]: value })
+      try {
+        await api.updateScript(id, { [field]: value })
+      } catch (err) {
+        // Stays until the next save succeeds, because the editor already
+        // shows the edit.
+        setStatus(`Save failed: ${err.message}`)
+        return
+      }
       setStatus('Saved')
       setTimeout(() => setStatus(''), 1500)
     })
