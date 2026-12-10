@@ -23,6 +23,7 @@ import { WorldStateDrawer } from './drawers/WorldStateDrawer'
 import { BranchPanel } from './panels/BranchPanel'
 import { InsightsPanel } from './panels/InsightsPanel'
 import { MemoryPanel } from './panels/MemoryPanel'
+import { NotebookNotice } from './panels/NotebookPanel'
 import { PlotPanel } from './panels/PlotPanel'
 import { ScriptsPanel } from './panels/ScriptsPanel'
 
@@ -102,6 +103,10 @@ export default function Play() {
   const [total, setTotal] = useState(0)
   const [hasMore, setHasMore] = useState(false)
   const [loadingOlder, setLoadingOlder] = useState(false)
+  // The Advanced memory notebook at the head. The story feed and the memory
+  // panel both read it. `notebookFocus` is a topic id the panel scrolls to.
+  const [notebook, setNotebook] = useState(null)
+  const [notebookFocus, setNotebookFocus] = useState(null)
   const storyEndRef = useRef(null)
   const abortRef = useRef(null)
   const pinnedRef = useRef(true) // autoscroll only while the reader is at the bottom
@@ -260,6 +265,26 @@ export default function Play() {
       window.scrollTo({ top: document.documentElement.scrollHeight })
     }
   }, [actions, streaming, reasoningStream])
+
+  const advancedMemory = !!adventure?.advanced_memory
+  const reloadNotebook = useCallback(
+    () => api.getNotebook(id).then(setNotebook).catch(() => {}),
+    [id],
+  )
+  const clearNotebookFocus = useCallback(() => setNotebookFocus(null), [])
+  // The notebook is read at the head, so it reloads whenever the head moves:
+  // a turn, an undo, a retry, a delete, or a branch switch. The notebook pass
+  // runs in the background after a turn, so it also reloads shortly after.
+  useEffect(() => {
+    if (!advancedMemory) return undefined
+    reloadNotebook()
+    const timer = setTimeout(reloadNotebook, 4000)
+    return () => clearTimeout(timer)
+  }, [advancedMemory, reloadNotebook, actions.length, stateKey])
+  const notebookChanges = useMemo(
+    () => new Map((notebook?.recent_changes ?? []).map((g) => [g.depth, g.changes])),
+    [notebook],
+  )
 
   const handleScriptReport = useCallback((script) => {
     if (!script) return
@@ -535,6 +560,7 @@ export default function Play() {
   // no RPG layer has none: the editor asks the server for the schema and says so
   // rather than the button being hidden, because `actions` does not carry it.
   const revisableId = lastIsAi ? actions[actions.length - 1].id : null
+  const lastAiId = actions.findLast((a) => a.type === 'ai')?.id ?? null
 
   return (
     <div className={`play-layout ${panel ? 'with-panel' : ''}`}>
@@ -640,6 +666,12 @@ export default function Play() {
                     <StateChangeChips
                       changes={shown ? shown.worldChanges : action.world_changes}
                       revised={shown ? shown.worldChangesRevised : action.world_changes_revised} />
+                  )}
+                  {/* The changes belong to the live node at this depth, so a
+                      take that is only being read shows none. */}
+                  {advancedMemory && !previewing && notebookChanges.has(action.depth) && (
+                    <NotebookNotice changes={notebookChanges.get(action.depth)}
+                      onView={(topicId) => { setNotebookFocus(topicId); setPanel('memory') }} />
                   )}
                   {/* Closes itself when the turn stops being the newest one
                       — a turn played under it, an undo — because that is the
@@ -821,7 +853,9 @@ export default function Play() {
               // The bank is adventure-wide, so a switch does not change it —
               // but deleting a branch deletes the memories that hung off it,
               // and that happens without a turn being played.
-              refreshKey={`${actions.length}:${stateKey}`} />
+              refreshKey={`${actions.length}:${stateKey}`}
+              notebook={notebook} onNotebookReload={reloadNotebook} lastAiId={lastAiId}
+              notebookFocus={notebookFocus} onNotebookFocused={clearNotebookFocus} />
           ) : panel === 'scripts' ? (
             <ScriptsPanel advId={id} />
           ) : panel === 'branches' ? (

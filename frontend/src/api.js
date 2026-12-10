@@ -29,7 +29,10 @@ async function request(path, options = {}, isRetry = false) {
     let detail = resp.statusText
     try {
       const body = await resp.json()
-      detail = body.detail || detail
+      // A 422 from request validation carries a list of problems, not a string.
+      detail = Array.isArray(body.detail)
+        ? body.detail.map((d) => d.msg).join('; ')
+        : body.detail || detail
     } catch { /* non-JSON error body */ }
     throw new Error(detail)
   }
@@ -217,6 +220,30 @@ export const api = {
     request(`/adventures/${advId}/memories/${memoryId}`, { method: 'PATCH', body: JSON.stringify(data) }),
   deleteMemory: (advId, memoryId) =>
     request(`/adventures/${advId}/memories/${memoryId}`, { method: 'DELETE' }),
+
+  // Advanced memory, the notebook (Phase 21). Every read and write is at the
+  // head, so the notebook follows undo and branch switches with no extra code.
+  getNotebook: (advId) => request(`/adventures/${advId}/notebook`),
+  getNotebookHistory: (advId, entryId) =>
+    request(`/adventures/${advId}/notebook/entries/${entryId}/history`),
+  createNotebookTopic: (advId, data) =>
+    request(`/adventures/${advId}/notebook/topics`, { method: 'POST', body: JSON.stringify(data) }),
+  updateNotebookTopic: (advId, topicId, data) =>
+    request(`/adventures/${advId}/notebook/topics/${topicId}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  deleteNotebookTopic: (advId, topicId) =>
+    request(`/adventures/${advId}/notebook/topics/${topicId}`, { method: 'DELETE' }),
+  // Starts a background read of the story for one empty topic. It returns
+  // before any entry is written.
+  buildNotebookTopic: (advId, topicId) =>
+    request(`/adventures/${advId}/notebook/topics/${topicId}/build`, { method: 'POST' }),
+  createNotebookEntry: (advId, topicId, text) =>
+    request(`/adventures/${advId}/notebook/topics/${topicId}/entries`, {
+      method: 'POST', body: JSON.stringify({ text }),
+    }),
+  updateNotebookEntry: (advId, entryId, data) =>
+    request(`/adventures/${advId}/notebook/entries/${entryId}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  deleteNotebookEntry: (advId, entryId) =>
+    request(`/adventures/${advId}/notebook/entries/${entryId}`, { method: 'DELETE' }),
 
   listAdventureScripts: (advId) => request(`/adventures/${advId}/scripts`),
   updateAdventureScript: (advId, scriptId, data) =>

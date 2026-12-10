@@ -34,6 +34,7 @@ ACTION_LIST_COLUMNS = (
     # local step from a branch switch.
     models.Action.parent_id,
     models.Action.branch_id,
+    models.Action.depth,
     models.Action.created_at,
 )
 

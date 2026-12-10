@@ -1,9 +1,10 @@
 """Phase 21: Advanced memory, a notebook kept beside the memory bank.
 
 The notebook holds topics, such as `Gwen` or `Cursed sword`, and each topic
-holds entries. The player creates topics. After each turn, the notebook pass
-shows the model one block of story with the entries of the topics that block
-mentions, and the model adds entries or updates them. The model never deletes.
+holds entries. The player creates topics and may describe what belongs in
+each. After each turn, the notebook pass shows the model one block of story with
+every topic and its entries, and the model adds entries or updates them. The
+model never deletes.
 
 Every change to an entry is a new row in `notebook_versions`, tagged with the
 coordinate of the node it came from, as a memory is. A read takes, for each
@@ -25,21 +26,25 @@ from sqlalchemy import delete, select
 from sqlalchemy.orm import Session, object_session
 
 from . import memorybank, models, summaries, tree, vectors
-from .context import cursors, history, lineage, matched_key, truncate_to_last_tokens
+from .context import cursors, history, lineage, truncate_to_last_tokens
 from .database import SessionLocal
 from .providers import ProviderError
 
 MISC_NAME = "Misc"
 MAX_PLAYER_TOPICS = 12  # `Misc` does not count
 MAX_ENTRIES_PER_TOPIC = 50  # live entries
-# A topic can hold 50 entries, and sending all of them for every topic a block
-# mentions makes the prompt several thousand tokens long. The model can update
-# only the entries it is shown.
+# A topic can hold 50 entries, and sending all of them for every topic makes
+# the prompt several thousand tokens long. The model can update only the
+# entries it is shown.
 PROMPT_ENTRIES_PER_TOPIC = 15
 # The most changes one block applies. A block is six actions, and a reply with
 # more changes than this is more likely restating the notebook than recording
 # what happened.
 MAX_NOTEBOOK_OPS = 6
+# The most new entries one block adds. A live model added an entry for nearly
+# every detail in a block, so the parser keeps only the first adds. Updates
+# do not count, because an update replaces text instead of adding to it.
+MAX_NOTEBOOK_ADDS = 2
 
 # The rules follow `memorybank.MEMORY_SYSTEM_PROMPT`, including its framing
 # rule, because an entry is retrieved on its own many turns later, as a memory
@@ -54,16 +59,21 @@ NOTEBOOK_SYSTEM_PROMPT = (
     "current entries, then list the changes the excerpt makes.\n\n"
     "Answer with one line per change, in one of these two forms:\n"
     "UPDATE <label>: <the full new text of the entry>\n"
+    "for example: UPDATE E2: <text>\n"
     "ADD <topic name>: <the text of a new entry>\n"
     "If the excerpt changes nothing, answer NONE.\n\n"
+    "Record only facts a later scene is likely to depend on: a debt, a promise, "
+    "a betrayal, an injury, who holds an item, a plan that changed. Skip "
+    "atmosphere, passing details, and times or numbers that will not matter "
+    "again, because every entry is sent back into later prompts. Most excerpts "
+    "need no change or one or two changes, and NONE is a common answer.\n\n"
     "Update an entry when the excerpt changes or contradicts it. The new text "
-    "replaces the old text completely, so restate what still holds. Add an "
-    "entry for a new fact a later scene could turn on: a name, a promise, an "
-    "injury, where something is. Use only the labels and topic names shown, "
-    "because no other entry or topic exists. Do not update an entry marked "
-    "(pinned), because the player fixed its text. Do not add an entry that "
-    "repeats one already shown. The Misc topic is for facts a later scene "
-    "could turn on that belong to no other topic.\n\n"
+    "replaces the old text completely, so restate what still holds. Prefer "
+    "updating an entry over adding one that covers the same subject. Use only "
+    "the labels and topic names shown, because no other entry or topic exists. "
+    "A topic's description, when it has one, says what belongs in it. Do not "
+    "update an entry marked (pinned), because the player fixed its text. Use "
+    "the Misc topic only for an important fact that fits no other topic.\n\n"
     "Each entry is one or two plain sentences of at most "
     f"{memorybank.MEMORY_MAX_WORDS} words, because an entry that runs longer "
     "costs every later prompt that includes it.\n\n"
@@ -79,6 +89,11 @@ NOTEBOOK_SYSTEM_PROMPT = (
 # `UPDATE E2: text` or `ADD Gwen: text`. A model sometimes starts the line with a
 # list marker or wraps the label in brackets, and neither changes the meaning.
 _OP_LINE = re.compile(r"^[\s\-*•]*(UPDATE|ADD)\s+\[?([^:\]]+?)\]?\s*:\s*(.*)$", re.I)
+
+# The label inside an UPDATE target. A live model wrote `UPDATE Nadia [E2]:`,
+# copying the topic name from the prompt, so the parser searches the target
+# for the label instead of requiring the target to be the label.
+_LABEL = re.compile(r"\bE\d+\b", re.I)
 
 
 # ------------------------------------------------------------------ reading
@@ -288,8 +303,8 @@ def parse_ops(text: str, labels: dict[str, dict], topic_names: dict[str, dict]) 
 
     A line is dropped when its label or topic was not shown, when it updates a
     pinned entry, when its text is empty or longer than `MEMORY_MAX_WORDS`,
-    when an update repeats the current text, or when an add targets a full
-    topic. A second update of one label is dropped too, because the model
+    when an update repeats the current text, when an add targets a full
+    topic, or when the reply already holds `MAX_NOTEBOOK_ADDS` adds. A second update of one label is dropped too, because the model
     shows no reason to prefer either. `NONE`, and any other line, matches
     nothing.
 
@@ -309,7 +324,8 @@ def parse_ops(text: str, labels: dict[str, dict], topic_names: dict[str, dict]) 
         if not body or _words(body) > memorybank.MEMORY_MAX_WORDS:
             continue
         if verb == "UPDATE":
-            entry = labels.get(target.upper())
+            label = _LABEL.search(target)
+            entry = labels.get(label.group(0).upper()) if label else None
             if entry is None or entry["pinned"] or entry["entry_id"] in updated:
                 continue
             if body == entry["text"].strip():
@@ -321,7 +337,7 @@ def parse_ops(text: str, labels: dict[str, dict], topic_names: dict[str, dict]) 
             if topic is None:
                 continue
             count = topic["live"] + added.get(topic["topic_id"], 0)
-            if count >= MAX_ENTRIES_PER_TOPIC:
+            if count >= MAX_ENTRIES_PER_TOPIC or sum(added.values()) >= MAX_NOTEBOOK_ADDS:
                 continue
             added[topic["topic_id"]] = added.get(topic["topic_id"], 0) + 1
             ops.append({"op": "add", "topic_id": topic["topic_id"], "text": body})
@@ -387,9 +403,10 @@ async def _read_block(
     story. In a catch-up, each chunk sees the versions the chunks before it
     wrote.
 
-    The prompt holds `Misc` and the topics the block mentions. With `only` set,
-    it holds that one topic, and the function sends nothing when the block does
-    not mention it.
+    The prompt holds every visible topic, with `Misc` last. A topic is not
+    matched by name, because a description such as "the heist plan" names a
+    subject the story may never say. With `only` set, the prompt holds that one
+    topic.
 
     Returns False when the call fails or the reply is empty, and True
     otherwise. The caller commits, and decides whether a cursor moves.
@@ -398,21 +415,12 @@ async def _read_block(
     depth = history.depth_of(node)
     raw = "\n\n".join(a.text for a in block)
     excerpt = truncate_to_last_tokens(raw, memorybank.MEMORY_EXCERPT_TOKENS)
-    haystack = raw.lower()
-
-    def mentioned(topic: models.NotebookTopic) -> bool:
-        return matched_key(f"{topic.name},{topic.keys}", haystack) is not None
-
     if only is not None:
-        topics = [only] if mentioned(only) else []
-        if not topics:
-            return True
+        topics = [only]
     else:
-        # Mentioned topics first and `Misc` last, so the model meets the named
-        # subjects before the catch-all.
+        # `Misc` last, so the model reads the named topics before the catch-all.
         topics = [
-            t for t in visible_topics(db, adventure, depth)
-            if not t.is_misc and mentioned(t)
+            t for t in visible_topics(db, adventure, depth) if not t.is_misc
         ] + [misc_topic(db, adventure)]
 
     by_topic: dict[int, list] = {}
@@ -432,6 +440,8 @@ async def _read_block(
     lines: list[str] = []
     for topic in topics:
         lines.append(f"Topic: {topic.name}")
+        if topic.description:
+            lines.append(f"  Holds: {topic.description}")
         if not shown[topic.id]:
             lines.append("  (no entries yet)")
         for row in shown[topic.id]:

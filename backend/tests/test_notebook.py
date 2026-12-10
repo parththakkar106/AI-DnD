@@ -60,8 +60,10 @@ def make_adventure(db, action_count: int, **flags) -> models.Adventure:
     return adventure
 
 
-def add_topic(db, adventure, name, keys="", **kwargs):
-    topic = models.NotebookTopic(adventure_id=adventure.id, name=name, keys=keys, **kwargs)
+def add_topic(db, adventure, name, description="", **kwargs):
+    topic = models.NotebookTopic(
+        adventure_id=adventure.id, name=name, description=description, **kwargs
+    )
     db.add(topic)
     db.flush()
     return topic
@@ -148,6 +150,14 @@ def test_parser_reads_valid_lines():
     ]
 
 
+def test_parser_finds_the_label_after_a_topic_name():
+    ops = parse("UPDATE Gwen [E2]: Gwen lost her silver bow in the river.\n"
+                "UPDATE Gwen: Gwen has no label here.")
+    assert ops == [
+        {"op": "update", "entry_id": 2, "text": "Gwen lost her silver bow in the river."},
+    ]
+
+
 def test_parser_drops_unknown_labels_and_topics():
     assert parse("UPDATE E9: Something.\nADD Dragon: Something.") == []
 
@@ -171,7 +181,16 @@ def test_parser_drops_an_add_to_a_full_topic():
 
 def test_parser_caps_the_number_of_ops():
     reply = "\n".join(f"ADD Gwen: Fact number {i}." for i in range(10))
-    assert len(parse(reply)) == notebook.MAX_NOTEBOOK_OPS
+    assert len(parse(reply)) == notebook.MAX_NOTEBOOK_ADDS
+
+
+def test_parser_keeps_updates_past_the_add_cap():
+    labels = {f"E{i}": {"entry_id": i, "text": "Old.", "pinned": False} for i in range(1, 9)}
+    reply = "\n".join(f"ADD Gwen: New fact {i}." for i in range(3))
+    reply += "\n" + "\n".join(f"UPDATE E{i}: New text {i}." for i in range(1, 9))
+    ops = notebook.parse_ops(reply, labels, TOPICS)
+    assert [o["op"] for o in ops] == ["add"] * notebook.MAX_NOTEBOOK_ADDS + ["update"] * (
+        notebook.MAX_NOTEBOOK_OPS - notebook.MAX_NOTEBOOK_ADDS)
 
 
 def test_parser_reads_none_as_no_ops():
@@ -219,10 +238,12 @@ def test_a_topic_tombstone_hides_the_topic_from_its_depth_on(db):
 
 # -------------------------------------------------------------------- the pass
 
-def test_a_due_block_sends_misc_and_the_mentioned_topics(db, monkeypatch):
+def test_a_due_block_sends_every_topic_with_its_description(db, monkeypatch):
+    """A topic the block never names is sent too, because its description may
+    cover what the block is about."""
     adventure = make_adventure(db, 13)
     add_topic(db, adventure, "Gwen")
-    add_topic(db, adventure, "Dragon", keys="wyrm")
+    add_topic(db, adventure, "Dragon", description="The wyrm under the hill.")
     db.commit()
 
     stub = Stub()
@@ -231,7 +252,8 @@ def test_a_due_block_sends_misc_and_the_mentioned_topics(db, monkeypatch):
     [prompt] = stub.prompts
     assert "Topic: Misc" in prompt
     assert "Topic: Gwen" in prompt
-    assert "Dragon" not in prompt
+    assert "Topic: Dragon\n  Holds: The wyrm under the hill." in prompt
+    assert prompt.index("Topic: Dragon") < prompt.index("Topic: Misc")
 
 
 def test_a_large_topic_sends_pinned_then_the_most_similar_entries(db, monkeypatch):

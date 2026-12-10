@@ -27,7 +27,7 @@ BRANCH_NAME_MAX = 80    # What a player called one line of the story. VARCHAR(80
 PERSONA_NAME_MAX = 80   # The protagonist's name. VARCHAR(80).
 PERSONA_PRONOUNS_MAX = 40   # "they/them" and the like. VARCHAR(40).
 TOPIC_NAME_MAX = 80     # A notebook topic's name. VARCHAR(80).
-TOPIC_KEYS_MAX = 400    # A notebook topic's aliases. VARCHAR(400).
+TOPIC_DESCRIPTION_MAX = 400  # What belongs in a notebook topic. VARCHAR(400).
 
 Name = Annotated[str, Field(max_length=NAME_MAX)]
 Tags = Annotated[str, Field(max_length=TAGS_MAX)]
@@ -226,6 +226,11 @@ class ActionOut(ORMModel):
     # nothing below it, so showing it is a local change. An attempt on another
     # branch has a story of its own, so moving to it is a branch switch.
     branch_id: int | None = None
+    # The node's position on its path. The notebook's `recent_changes` groups
+    # by depth, so the feed matches a change to its turn by this value. An
+    # index into the window is not a depth, because deleting a turn leaves a
+    # gap in the depths.
+    depth: int | None = None
     created_at: datetime
 
 
@@ -369,23 +374,23 @@ class MemoryUpdate(BaseModel):
 # ---------- Advanced memory, the notebook (Phase 21) ----------
 
 # A topic name cannot contain a colon or a comma. The model's reply line
-# `ADD <topic name>: <text>` ends the name at the first colon, and the pass
-# joins the name to the comma-separated keys when it matches a block.
+# `ADD <topic name>: <text>` ends the name at the first colon. Topic names are
+# also matched with commas as separators elsewhere, so a comma would split one.
 TopicName = Annotated[
     str, Field(min_length=1, max_length=TOPIC_NAME_MAX, pattern=r"^[^:,]*[^:,\s][^:,]*$")
 ]
-TopicKeys = Annotated[str, Field(max_length=TOPIC_KEYS_MAX)]
+TopicDescription = Annotated[str, Field(max_length=TOPIC_DESCRIPTION_MAX)]
 EntryText = Annotated[str, Field(max_length=MEMORY_TEXT_MAX)]
 
 
 class NotebookTopicCreate(BaseModel):
     name: TopicName
-    keys: TopicKeys = ""
+    description: TopicDescription = ""
 
 
 class NotebookTopicUpdate(BaseModel):
     name: TopicName | None = None
-    keys: TopicKeys | None = None
+    description: TopicDescription | None = None
 
 
 class NotebookEntryCreate(BaseModel):
@@ -413,7 +418,7 @@ class NotebookEntryOut(BaseModel):
 class NotebookTopicOut(ORMModel):
     id: int
     name: str
-    keys: str
+    description: str
     is_misc: bool
     entries: list[NotebookEntryOut] = []
 

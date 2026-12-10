@@ -272,7 +272,7 @@ def test_an_export_round_trip_keeps_the_notebook(client):
         adventure = db.get(models.Adventure, client.adv_id)
         adventure.advanced_memory = True
         tip = history.newest(adventure)
-        gwen = models.NotebookTopic(adventure_id=adventure.id, name="Gwen", keys="ranger")
+        gwen = models.NotebookTopic(adventure_id=adventure.id, name="Gwen", description="The ranger.")
         db.add(gwen)
         db.flush()
         db.add(models.NotebookTopicTombstone(
@@ -302,8 +302,8 @@ def test_an_export_round_trip_keeps_the_notebook(client):
         assert adventure.advanced_memory is True
         assert cursors.NOTEBOOK.depth(db, adventure) == 2
         topics = db.query(models.NotebookTopic).filter_by(adventure_id=copy).all()
-        assert [(t.name, t.keys, t.is_misc) for t in topics] == [
-            ("Gwen", "ranger", False), ("Misc", "", True),
+        assert [(t.name, t.description, t.is_misc) for t in topics] == [
+            ("Gwen", "The ranger.", False), ("Misc", "", True),
         ]
         assert [t.depth for t in db.query(models.NotebookTopicTombstone)
                 .filter_by(adventure_id=copy)] == [2]
@@ -335,3 +335,22 @@ def test_a_file_without_a_notebook_imports_with_it_off(client):
         assert cursors.NOTEBOOK.depth(db, adventure) == lineage.NO_DEPTH
     finally:
         db.close()
+
+
+# ------------------------------------------------------------------ feed notice
+
+def test_story_actions_carry_the_depth_the_feed_notice_matches(client):
+    """The feed matches a `recent_changes` group to a turn by depth.
+
+    A window index is not a depth: deleting a turn leaves a gap.
+    """
+    play_turn(client)
+    play_turn(client)
+    base = f"/api/adventures/{client.adv_id}"
+    actions = client.get(base).json()["actions"]
+    assert [a["depth"] for a in actions] == [0, 1, 2, 3, 4]
+
+    assert client.delete(f"{base}/actions/{actions[1]['id']}").status_code < 300
+    depths = [a["depth"] for a in client.get(base).json()["actions"]]
+    assert depths == [0, 2, 3, 4]
+    assert client.get(f"{base}/notebook").json()["head_depth"] == depths[-1]
