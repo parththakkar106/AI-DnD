@@ -8,14 +8,12 @@ only query it.
 """
 
 from fastapi import Depends, HTTPException, Request
-from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from ... import attempts, limits, models, schemas, tree
 from ...context import lineage
 from ...database import get_db
 from ...scripting import ScriptPipeline
-from ...sse import SSE_HEADERS
 
 from . import turns
 from .deps import CurrentUser, current_adventure, get_row_or_404, router
@@ -39,6 +37,9 @@ def retry_action(
     is rewritten or deleted.
     """
     limits.rate_limit("turn", request, user)
+    # A retry keeps the discarded attempt and stores the new one as another
+    # row, so it counts against the action cap like any other turn.
+    limits.check_row_cap("actions", db, user, adventure=adventure)
     turns.check_demo_cap(db, user)
     turns.acquire_turn_lock(adventure_id)
     last_ai = None
@@ -58,15 +59,11 @@ def retry_action(
     except BaseException:
         turns._active_turns.discard(adventure_id)
         raise
-    return StreamingResponse(
-        turns.with_turn_lock(
-            adventure_id,
-            turns.generate_turn(
-                adventure, db, ScriptPipeline(adventure, db), user, retry_of=last_ai
-            ),
+    return turns.TurnStream(
+        adventure_id,
+        turns.generate_turn(
+            adventure, db, ScriptPipeline(adventure, db), user, retry_of=last_ai
         ),
-        media_type="text/event-stream",
-        headers=SSE_HEADERS,
     )
 
 
@@ -187,11 +184,7 @@ def add_take(
             # carries the "> You ..." conventions.
             preformatted=True,
         )
-    return StreamingResponse(
-        turns.with_turn_lock(adventure_id, stream),
-        media_type="text/event-stream",
-        headers=SSE_HEADERS,
-    )
+    return turns.TurnStream(adventure_id, stream)
 
 
 @router.post("/{adventure_id}/undo", response_model=schemas.ActionPage)

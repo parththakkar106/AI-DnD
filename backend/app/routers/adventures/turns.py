@@ -82,6 +82,31 @@ async def with_turn_lock(adventure_id: int, gen):
         _active_turns.discard(adventure_id)
 
 
+class TurnStream(StreamingResponse):
+    """The SSE response for a turn. It releases the turn lock however it ends.
+
+    `with_turn_lock` releases the lock from inside the generator, and that code
+    runs only once Starlette starts iterating the body. If the client
+    disconnects before the first chunk, Starlette cancels the response first, so
+    the generator never starts and its `finally` never runs. The adventure then
+    answers every later turn with a 409 until the process restarts.
+    """
+
+    def __init__(self, adventure_id: int, gen):
+        super().__init__(
+            with_turn_lock(adventure_id, gen),
+            media_type="text/event-stream",
+            headers=SSE_HEADERS,
+        )
+        self.adventure_id = adventure_id
+
+    async def __call__(self, scope, receive, send):
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            _active_turns.discard(self.adventure_id)
+
+
 def format_player_input(action_type: str, text: str) -> str:
     """Formats player input the way AI Dungeon does."""
     text = text.strip()
@@ -430,8 +455,4 @@ def create_action(
     except BaseException:
         _active_turns.discard(adventure_id)
         raise
-    return StreamingResponse(
-        with_turn_lock(adventure_id, run_player_turn(adventure, db, payload, user)),
-        media_type="text/event-stream",
-        headers=SSE_HEADERS,
-    )
+    return TurnStream(adventure_id, run_player_turn(adventure, db, payload, user))

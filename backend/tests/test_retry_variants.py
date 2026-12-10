@@ -331,3 +331,49 @@ def test_import_clamps_an_out_of_range_variant_index(client):
     assert r.status_code == 201, r.text
     actions = client.get(f"/api/adventures/{r.json()['id']}").json()["actions"]
     assert actions[0]["take_index"] == 0
+
+
+def test_retry_respects_the_action_cap(client, monkeypatch):
+    """Every retry stores another attempt row, so it counts against the cap on
+    actions per adventure, as a new turn and a take do."""
+    from fastapi import HTTPException
+
+    play_turn(client)
+
+    def full(kind, *a, **k):
+        if kind == "actions":
+            raise HTTPException(409, "full")
+
+    monkeypatch.setattr(limits, "check_row_cap", full)
+    r = client.post(f"/api/adventures/{client.adv_id}/retry")
+    assert r.status_code == 409, r.text
+    assert ScriptedProvider.calls == 1  # No second generation ran.
+
+
+def test_a_turn_stream_that_never_starts_still_frees_the_lock(client):
+    """If the client is gone before the first chunk, Starlette never iterates
+    the body, so a release inside the generator never runs. The response itself
+    has to free the lock, or the adventure answers every later turn with 409."""
+    import asyncio
+
+    play_turn(client)
+    scope = {
+        "type": "http", "asgi": {"version": "3.0", "spec_version": "2.4"},
+        "http_version": "1.1", "method": "POST", "scheme": "http",
+        "path": f"/api/adventures/{client.adv_id}/retry", "raw_path": b"",
+        "query_string": b"", "root_path": "", "headers": [(b"content-length", b"0")],
+        "client": ("127.0.0.1", 1), "server": ("testserver", 80),
+    }
+
+    async def receive():
+        return {"type": "http.request", "body": b"", "more_body": False}
+
+    async def send(message):
+        if message["type"] == "http.response.start" and message["status"] == 200:
+            raise OSError("client went away")
+
+    try:
+        asyncio.run(app(scope, receive, send))
+    except Exception:
+        pass  # The disconnect surfaces as an exception; only the lock matters.
+    assert client.adv_id not in adventures.turns._active_turns

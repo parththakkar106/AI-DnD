@@ -58,3 +58,24 @@ def test_noop_in_local_mode(monkeypatch):
     # Local installs must reach localhost (Ollama). The guard never blocks local mode.
     assert netguard.endpoint_block_reason("http://localhost:11434/v1") is None
     assert netguard.endpoint_block_reason("http://127.0.0.1:11434/v1") is None
+
+
+@pytest.mark.parametrize("call", ["complete", "embed"])
+def test_background_calls_refuse_private_endpoint(hosted, monkeypatch, call):
+    """Summaries and embeddings reach the user's endpoint too, so they need the
+    same guard as a turn. Before the fix they posted straight to it."""
+    import asyncio
+
+    from app.providers import OpenAICompatibleProvider, ProviderError
+    from app.providers import openai_compatible
+
+    _resolves_to(monkeypatch, "169.254.169.254")
+
+    def no_request(*a, **k):
+        raise AssertionError("the guard must refuse before any request is made")
+
+    monkeypatch.setattr(openai_compatible.httpx, "AsyncClient", no_request)
+    provider = OpenAICompatibleProvider("http://metadata.example/v1", "key", "m")
+    coro = provider.complete("s", "u") if call == "complete" else provider.embed(["x"])
+    with pytest.raises(ProviderError, match="can't be used"):
+        asyncio.run(coro)
