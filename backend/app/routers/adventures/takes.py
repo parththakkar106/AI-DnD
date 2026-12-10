@@ -39,6 +39,9 @@ def retry_action(
     is rewritten or deleted.
     """
     limits.rate_limit("turn", request, user)
+    # A retry keeps the discarded attempt and stores the new one as another
+    # row, so it counts against the action cap like any other turn.
+    limits.check_row_cap("actions", db, user, adventure=adventure)
     turns.check_demo_cap(db, user)
     turns.acquire_turn_lock(adventure_id)
     last_ai = None

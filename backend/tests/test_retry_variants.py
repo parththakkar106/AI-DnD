@@ -331,3 +331,20 @@ def test_import_clamps_an_out_of_range_variant_index(client):
     assert r.status_code == 201, r.text
     actions = client.get(f"/api/adventures/{r.json()['id']}").json()["actions"]
     assert actions[0]["take_index"] == 0
+
+
+def test_retry_respects_the_action_cap(client, monkeypatch):
+    """Every retry stores another attempt row, so it counts against the cap on
+    actions per adventure, as a new turn and a take do."""
+    from fastapi import HTTPException
+
+    play_turn(client)
+
+    def full(kind, *a, **k):
+        if kind == "actions":
+            raise HTTPException(409, "full")
+
+    monkeypatch.setattr(limits, "check_row_cap", full)
+    r = client.post(f"/api/adventures/{client.adv_id}/retry")
+    assert r.status_code == 409, r.text
+    assert ScriptedProvider.calls == 1  # No second generation ran.
