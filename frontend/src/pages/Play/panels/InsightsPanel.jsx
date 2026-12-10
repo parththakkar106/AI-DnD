@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { api } from '../../../api'
-import { SECTION_LABELS, pctLabel, sectionColor } from '../format'
+import { SECTION_LABELS, clip, pctLabel, sectionColor } from '../format'
 import { CacheReport, ScriptReport, TokenBreakdown, WorldStateReport } from '../reports'
 
 function InsightsPanel({ advId, inspectActionId, onClearInspect, refreshKey }) {
@@ -82,6 +82,23 @@ function InsightsPanel({ advId, inspectActionId, onClearInspect, refreshKey }) {
             ))}
             {!report.memories.error && report.memories.used?.length === 0 && (
               <div className="dim">Memory bank on — no memories retrieved.</div>
+            )}
+          </div>
+        )}
+        {report.notebook && (
+          <div className="insights-cards">
+            {report.notebook.error && (
+              <div className="dropped">⚠ Notebook: {report.notebook.error}</div>
+            )}
+            {report.notebook.used?.map((e, i) => (
+              <div key={i}>
+                ▸ notebook entry, <b>{e.topic}</b>
+                {' '}({e.pinned ? 'pinned' : `similarity ${e.similarity.toFixed(2)}`}):
+                {' '}{clip(e.text)}
+              </div>
+            ))}
+            {!report.notebook.error && report.notebook.used?.length === 0 && (
+              <div className="dim">Advanced memory on — no notebook entries retrieved.</div>
             )}
           </div>
         )}

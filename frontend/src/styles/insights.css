@@ -188,6 +188,64 @@
   padding: 0 8px;
 }
 
+/* ---------- Advanced memory notebook (Phase 21) ---------- */
+
+.notebook-head { flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.notebook-head-tools { display: flex; gap: 6px; flex-wrap: wrap; }
+.notebook-status { color: var(--text-dim); font-size: 0.8rem; margin: 6px 0; }
+.notebook-error { color: var(--danger); font-size: 0.8rem; margin: 6px 0; }
+.notebook-form { margin: 10px 0 14px; }
+.notebook-form label.field { margin-bottom: 8px; }
+.notebook-topic {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 16px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.notebook-topic-head { display: flex; align-items: baseline; gap: 8px; }
+.notebook-topic-head h4 {
+  margin: 0;
+  font-family: var(--font-story);
+  font-size: 1rem;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+.notebook-topic-head .dim, .notebook-entry .dim { color: var(--text-dim); font-size: 0.78rem; }
+.notebook-entry { margin-bottom: 0; }
+/* The entry text is the button that opens its history, so it reads as text. */
+.notebook-entry-text {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: none;
+  background: none;
+  text-align: left;
+  font-size: 0.9rem;
+  font-weight: 400;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.notebook-entry-text:hover { box-shadow: none; color: var(--accent-bright); }
+.notebook-history {
+  margin: 8px 0 0;
+  padding: 6px 0 0 12px;
+  border-top: 1px dashed var(--border);
+  list-style: none;
+  font-size: 0.82rem;
+}
+.notebook-history li { display: flex; flex-direction: column; margin-bottom: 6px; overflow-wrap: anywhere; }
+.notebook-history s { color: var(--text-dim); }
+.notebook-add { align-items: center; }
+.story .notebook-notice {
+  margin-top: 6px;
+  font-family: var(--font-ui);
+  font-size: 0.78rem;
+  font-style: normal;
+  color: var(--text-dim);
+}
+
 .script-report { margin-top: 14px; border-top: 1px solid var(--border); padding-top: 8px; }
 .script-error { color: var(--danger); font-size: 0.85rem; margin-bottom: 4px; white-space: pre-wrap; }
 .script-logs {

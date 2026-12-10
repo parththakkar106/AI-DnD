@@ -226,6 +226,11 @@ class ActionOut(ORMModel):
     # nothing below it, so showing it is a local change. An attempt on another
     # branch has a story of its own, so moving to it is a branch switch.
     branch_id: int | None = None
+    # The node's position on its path. The notebook's `recent_changes` groups
+    # by depth, so the feed matches a change to its turn by this value. An
+    # index into the window is not a depth, because deleting a turn leaves a
+    # gap in the depths.
+    depth: int | None = None
     created_at: datetime
 
 

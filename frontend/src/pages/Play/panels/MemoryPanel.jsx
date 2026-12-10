@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../../../api'
 import { AutoTextarea } from '../../../components'
+import { NotebookPanel } from './NotebookPanel'
 
 function MemoryRow({ memory, onChange, onDelete }) {
   const [editText, setEditText] = useState(null)
@@ -54,9 +55,17 @@ function MemoryRow({ memory, onChange, onDelete }) {
   )
 }
 
-function MemoryPanel({ adventure, setAdventure, refreshKey }) {
+function MemoryPanel({ adventure, setAdventure, refreshKey, notebook, onNotebookReload,
+  lastAiId, notebookFocus, onNotebookFocused }) {
   const [memories, setMemories] = useState(null)
   const [newText, setNewText] = useState('')
+  // The server runs no memory work on the shared demo key, so Advanced memory
+  // would do nothing there.
+  const [usingDemo, setUsingDemo] = useState(false)
+
+  useEffect(() => {
+    api.getMe().then((me) => setUsingDemo(!!me?.demo?.using_demo)).catch(() => {})
+  }, [])
 
   const load = useCallback(() => {
     api.listMemories(adventure.id).then(setMemories).catch(() => setMemories([]))
@@ -72,6 +81,8 @@ function MemoryPanel({ adventure, setAdventure, refreshKey }) {
   const setFlag = async (field, value) => {
     setAdventure({ ...adventure, [field]: value })
     await api.updateAdventure(adventure.id, { [field]: value })
+    // Turning Advanced memory on creates the `Misc` topic on the server.
+    if (field === 'advanced_memory' && value) onNotebookReload()
   }
 
   const change = async (memory, data) => {
@@ -109,6 +120,16 @@ function MemoryPanel({ adventure, setAdventure, refreshKey }) {
         <span>Memory Bank</span>
         <span className="dim">retrieve relevant memories into context (needs an embedding model)</span>
       </label>
+      <label className="script-attach">
+        <input type="checkbox" checked={adventure.advanced_memory} disabled={usingDemo}
+          onChange={(e) => setFlag('advanced_memory', e.target.checked)} />
+        <span>Advanced memory</span>
+        <span className="dim">
+          {usingDemo
+            ? 'needs your own API key (add one in Settings)'
+            : 'a notebook of topics the AI keeps current (uses both settings above)'}
+        </span>
+      </label>
 
       <div className="page-header" style={{ marginTop: 18 }}>
         <h3 style={{ margin: 0 }}>Memories {memories && `(${active.length})`}</h3>
@@ -143,6 +164,11 @@ function MemoryPanel({ adventure, setAdventure, refreshKey }) {
               onChange={(data) => change(m, data)} onDelete={() => remove(m)} />
           ))}
         </>
+      )}
+
+      {adventure.advanced_memory && (
+        <NotebookPanel advId={adventure.id} notebook={notebook} onReload={onNotebookReload}
+          lastAiId={lastAiId} focusTopicId={notebookFocus} onFocused={onNotebookFocused} />
       )}
     </div>
   )
