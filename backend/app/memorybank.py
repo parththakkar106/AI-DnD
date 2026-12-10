@@ -463,6 +463,7 @@ async def retrieve_memories(
     *,
     update_stats: bool,
     exclude_action_id: int | None = None,
+    query: dict | None = None,
 ) -> dict | None:
     """Returns the memories to inject, or None when the bank is off.
 
@@ -476,6 +477,10 @@ async def retrieve_memories(
     `exclude_action_id` removes the action being retried from the similarity
     query, so that a discarded attempt cannot influence which memories are
     returned.
+
+    `query` is the turn's shared record of the query vector. See
+    `query_vector`. Pass the same dict to `notebook.retrieve`, so the turn
+    embeds the recent story once.
     """
     if not adventure.memory_bank_enabled:
         return None
@@ -507,17 +512,14 @@ async def retrieve_memories(
     if not catalogue:
         return {"used": [], "error": None}
 
-    recent = history.tail(adventure, RETRIEVAL_WINDOW_ACTIONS, exclude_action_id)
-    query = truncate_to_last_tokens(
-        "\n\n".join(a.text for a in recent), RETRIEVAL_WINDOW_TOKENS
-    )
-    if not query.strip():
-        return {"used": [], "error": None}
-
     try:
-        [query_vec] = await embedding_provider(settings).embed([query])
+        query_vec = await query_vector(
+            adventure, settings, exclude_action_id, {} if query is None else query
+        )
     except ProviderError as exc:
         return {"used": [], "error": str(exc)}
+    if query_vec is None:
+        return {"used": [], "error": None}
 
     held = _vectors_for(db, adventure.id, [memory_id for memory_id, _ in catalogue])
     scored = sorted(
@@ -571,10 +573,45 @@ async def retrieve_memories(
     }
 
 
+async def query_vector(
+    adventure: models.Adventure,
+    settings: models.Settings,
+    exclude_action_id: int | None,
+    memo: dict,
+) -> list[float] | None:
+    """Returns the embedding of the recent story, or None if the story is empty.
+
+    The memory bank and the notebook both rank against this vector. `memo`
+    records the first call's outcome, so the second ranking in a turn reuses
+    the vector, or the error, rather than calling the endpoint again. The memo
+    is filled on first use rather than up front, because a turn whose bank and
+    notebook are both empty never needs a vector.
+
+    Raises `ProviderError` if the embedding call failed, including on a later
+    call that reads the recorded failure.
+    """
+    if "vector" not in memo:
+        memo["vector"] = None
+        recent = history.tail(adventure, RETRIEVAL_WINDOW_ACTIONS, exclude_action_id)
+        text = truncate_to_last_tokens(
+            "\n\n".join(a.text for a in recent), RETRIEVAL_WINDOW_TOKENS
+        )
+        if text.strip():
+            try:
+                [memo["vector"]] = await embedding_provider(settings).embed([text])
+            except ProviderError as exc:
+                memo["error"] = str(exc)
+    if "error" in memo:
+        raise ProviderError(memo["error"])
+    return memo["vector"]
+
+
 # ---------- Post-turn background work ----------
 
 def schedule_post_turn(adventure: models.Adventure) -> None:
     """Fire-and-forget summarization/embedding work after a turn is saved."""
+    # The guard needs no Advanced memory term. The notebook pass runs only with
+    # `auto_summarize` on, and its embedding only with `memory_bank_enabled` on.
     if not (adventure.auto_summarize or adventure.memory_bank_enabled):
         return
     if adventure.id in _running:
@@ -588,6 +625,10 @@ async def run_post_turn(adventure_id: int) -> None:
     if adventure_id in _running:
         return
     _running.add(adventure_id)
+    # Imported here because `app/notebook.py` imports this module for its
+    # providers and constants.
+    from . import notebook
+
     db = SessionLocal()
     try:
         adventure = db.get(models.Adventure, adventure_id)
@@ -613,9 +654,13 @@ async def run_post_turn(adventure_id: int) -> None:
         # anchor the pass resumes where it stopped.
         if adventure.auto_summarize:
             await _create_due_memories(adventure, settings, db)
+            if adventure.advanced_memory:
+                await notebook.update_due(adventure, settings, db)
             await _update_story_summary(adventure, settings, db)
         if adventure.memory_bank_enabled and settings.embedding_model.strip():
             await _embed_pending(adventure, settings, db)
+            if adventure.advanced_memory:
+                await notebook.embed_pending(adventure, settings, db)
         _evict_over_capacity(adventure, settings, db)
     finally:
         db.close()
