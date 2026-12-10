@@ -127,6 +127,11 @@ def export(db: Session, adventure: models.Adventure) -> dict:
         "summaryCursor": _exported_anchor(adventure, cursors.SUMMARY, local),
         "memories": [_exported_memory(m, local) for m in adventure.memories],
         "summaries": [_exported_summary(x, local) for x in adventure.summaries],
+        # Phase 21. A file written before Advanced memory has none of these
+        # keys, and it imports with the toggle off and an empty notebook.
+        "advancedMemory": adventure.advanced_memory,
+        "notebookCursor": _exported_anchor(adventure, cursors.NOTEBOOK, local),
+        "notebookTopics": _exported_notebook(db, adventure, local),
         "storyCards": [
             {"type": c.type, "name": c.name, "keys": c.keys,
              "entry": c.entry, "notes": c.notes}
@@ -218,6 +223,42 @@ def _exported_summary(row: models.Summary, local: dict[int, int]) -> dict:
     }
 
 
+def _exported_notebook(
+    db: Session, adventure: models.Adventure, local: dict[int, int]
+) -> list[dict]:
+    """Returns the notebook's four tables as one list of topics.
+
+    Each topic holds its tombstones and its entries, and each entry holds its
+    versions. The nesting replaces the ids that link the rows, which are
+    already in use on the importing side. The vectors stay out, because the
+    next pass embeds the versions again.
+    """
+    T, X = models.NotebookTopic, models.NotebookTopicTombstone
+    E, V = models.NotebookEntry, models.NotebookVersion
+    tombstones: dict[int, list[dict]] = {}
+    for row in db.query(X).filter(X.adventure_id == adventure.id).order_by(X.id):
+        tombstones.setdefault(row.topic_id, []).append(
+            {"branch": _local(row.branch_id, local), "depth": row.depth}
+        )
+    versions: dict[int, list[dict]] = {}
+    for row in db.query(V).filter(V.adventure_id == adventure.id).order_by(V.id):
+        versions.setdefault(row.entry_id, []).append({
+            "text": row.text, "deleted": row.deleted, "author": row.author,
+            "sourceStart": row.source_start,
+            "branch": _local(row.branch_id, local), "depth": row.depth,
+        })
+    entries: dict[int, list[dict]] = {}
+    for row in db.query(E).filter(E.adventure_id == adventure.id).order_by(E.id):
+        entries.setdefault(row.topic_id, []).append(
+            {"pinned": row.pinned, "versions": versions.get(row.id, [])}
+        )
+    return [
+        {"name": t.name, "keys": t.keys, "isMisc": t.is_misc,
+         "tombstones": tombstones.get(t.id, []), "entries": entries.get(t.id, [])}
+        for t in db.query(T).filter(T.adventure_id == adventure.id).order_by(T.id)
+    ]
+
+
 def _imported_persona(persona) -> dict:
     """Reads a bundle's `persona` block into `Adventure` keyword arguments.
 
@@ -283,6 +324,7 @@ def plan(bundle: dict, version: str) -> dict:
         "nodes": nodes,
         "memories": _planned_memories(bundle, len(branches)),
         "summaries": _planned_summaries(bundle, len(branches)),
+        "notebook": _planned_notebook(bundle, len(branches)),
         "head": _as_index(bundle.get("headBranch"), len(branches), default=0),
         # Version 2 records where the derived work reached. Version 1 counted
         # it, and a count cannot become a node until the nodes exist. See
@@ -487,9 +529,55 @@ def _planned_summaries(bundle: dict, branches: int) -> list[dict]:
     return out
 
 
+def _planned_notebook(bundle: dict, branches: int) -> list[dict]:
+    """Returns the notebook topics, with every value coerced to what a column holds.
+
+    A topic name loses any `:` or `,`, because the pass reads `ADD <topic>:`
+    and the schema refuses both characters. An out-of-range branch reads as
+    the root, as a memory's does, and a missing depth reads as the opening
+    node, which every path contains.
+    """
+    def dicts(value) -> list[dict]:
+        return [x for x in value if isinstance(x, dict)] if isinstance(value, list) else []
+
+    def coordinate(raw: dict) -> dict:
+        return {
+            "branch": _as_index(raw.get("branch"), branches, default=0),
+            "depth": max(_as_int(raw.get("depth"), lineage.ROOT_DEPTH), lineage.ROOT_DEPTH),
+        }
+
+    topics: list[dict] = []
+    for raw in dicts(bundle.get("notebookTopics")):
+        name = str(raw.get("name") or "").replace(":", "").replace(",", "").strip()
+        if not name:
+            continue
+        entries = []
+        for entry in dicts(raw.get("entries")):
+            versions = [
+                {
+                    "text": str(v.get("text") or ""),
+                    "deleted": bool(v.get("deleted", False)),
+                    "author": "player" if v.get("author") == "player" else "ai",
+                    "sourceStart": v.get("sourceStart") if _is_int(v.get("sourceStart")) else None,
+                    **coordinate(v),
+                }
+                for v in dicts(entry.get("versions"))
+            ]
+            if versions:
+                entries.append({"pinned": bool(entry.get("pinned", False)), "versions": versions})
+        topics.append({
+            "name": name[:schemas.TOPIC_NAME_MAX],
+            "keys": str(raw.get("keys") or "")[:schemas.TOPIC_KEYS_MAX],
+            "isMisc": bool(raw.get("isMisc", False)),
+            "tombstones": [coordinate(t) for t in dicts(raw.get("tombstones"))],
+            "entries": entries,
+        })
+    return topics
+
+
 def _planned_anchors(bundle: dict, branches: int) -> dict:
     anchors = {}
-    for name in ("memory", "summary"):
+    for name in ("memory", "summary", "notebook"):
         raw = bundle.get(f"{name}Cursor")
         raw = raw if isinstance(raw, dict) else {}
         branch = raw.get("branch")
@@ -511,6 +599,7 @@ def write(db: Session, adventure: models.Adventure, story: dict) -> None:
     ids = _write_branches(db, adventure, story["branches"])
     _write_nodes(db, adventure, story["nodes"], ids)
     _write_memories(db, adventure, story["memories"], ids)
+    _write_notebook(db, adventure, story["notebook"], ids)
     _point_the_head(adventure, story, ids)
     _write_anchors(adventure, story, ids)
     # Last, because a version imported from a file that carries no coordinate
@@ -628,6 +717,41 @@ def _write_memories(
         db.add(memory)
 
 
+def _write_notebook(
+    db: Session, adventure: models.Adventure, specs: list[dict], ids: list[int]
+) -> None:
+    """Writes the notebook topics with their tombstones, entries, and versions.
+
+    Every version arrives with `embedded` false, because the file carries no
+    vectors. The next post-turn pass embeds them.
+    """
+    for spec in specs:
+        topic = models.NotebookTopic(
+            adventure_id=adventure.id, name=spec["name"], keys=spec["keys"],
+            is_misc=spec["isMisc"],
+        )
+        db.add(topic)
+        db.flush()
+        for tomb in spec["tombstones"]:
+            db.add(models.NotebookTopicTombstone(
+                adventure_id=adventure.id, topic_id=topic.id,
+                branch_id=ids[tomb["branch"]], depth=tomb["depth"],
+            ))
+        for item in spec["entries"]:
+            entry = models.NotebookEntry(
+                topic_id=topic.id, adventure_id=adventure.id, pinned=item["pinned"],
+            )
+            db.add(entry)
+            db.flush()
+            for v in item["versions"]:
+                db.add(models.NotebookVersion(
+                    adventure_id=adventure.id, entry_id=entry.id, text=v["text"],
+                    deleted=v["deleted"], author=v["author"],
+                    source_start=v["sourceStart"],
+                    branch_id=ids[v["branch"]], depth=v["depth"],
+                ))
+
+
 def _write_summaries(
     db: Session, adventure: models.Adventure, specs: list[dict], ids: list[int]
 ) -> None:
@@ -682,16 +806,17 @@ def _point_the_head(
 def _write_anchors(
     adventure: models.Adventure, story: dict, ids: list[int]
 ) -> None:
-    """Records how far the memories and the summary have read. Version 2 only.
+    """Records how far the memories, the summary, and the notebook have read.
 
-    A version 1 bundle stores a count instead, and a count cannot be resolved to
-    a node until the nodes are in the database. `settle` does that part
-    afterwards.
+    This applies to version 2 only. A version 1 bundle stores a count instead,
+    and a count cannot be resolved to a node until the nodes are in the
+    database. `settle` does that part afterwards. A version 1 bundle has no
+    notebook.
     """
     anchors = story["anchors"]
     if anchors is None:
         return
-    for cursor in cursors.ALL:
+    for cursor in (*cursors.ALL, cursors.NOTEBOOK):
         branch, depth = anchors[cursor.name]
         cursor.anchor(adventure, ids[branch] if branch is not None else None, depth)
 
@@ -740,6 +865,7 @@ def materialize(
         world_state=payload.get("worldState") or {},
         auto_summarize=bool(payload.get("autoSummarize", False)),
         memory_bank_enabled=bool(payload.get("memoryBankEnabled", False)),
+        advanced_memory=bool(payload.get("advancedMemory", False)),
         **_imported_persona(payload.get("persona")),
     )
     db.add(adventure)

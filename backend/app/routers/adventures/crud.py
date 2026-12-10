@@ -4,13 +4,14 @@ The world-state and script-state readers are here too, because they report an
 adventure's stored state rather than play a turn.
 """
 
+from anyio import from_thread
 from fastapi import Body, Depends, HTTPException
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import set_committed_value
 
 from ... import (
-    analytics, attempts, images, limits, memorybank, models, notebook, schemas,
+    analytics, attempts, auth, images, limits, memorybank, models, notebook, schemas,
     summaries, tree, worldstate,
 )
 from ...database import get_db
@@ -346,7 +347,30 @@ def update_adventure(
     if fields.get("advanced_memory"):
         notebook.misc_topic(db, adventure)
     db.commit()
+    if fields.get("advanced_memory"):
+        _start_catch_up(db, adventure)
     return adventure
+
+
+def _start_catch_up(db: Session, adventure: models.Adventure) -> None:
+    """Starts the post-turn pass, so the notebook catches up without a turn.
+
+    `schedule_post_turn` creates a task on the running event loop. This
+    endpoint is sync, so FastAPI runs it in a worker thread that has no loop.
+    `from_thread.run_sync` runs the call on the loop's own thread. The endpoint
+    stays sync, so its database work stays off the loop.
+
+    The pass is skipped on the shared demo key, as it is after a turn. Its
+    calls would be unmetered spend on the server-funded key.
+    """
+    settings = (
+        db.query(models.Settings)
+        .filter(models.Settings.user_id == adventure.user_id)
+        .first()
+    )
+    if settings is None or auth.resolve_provider_config(settings).using_demo:
+        return
+    from_thread.run_sync(memorybank.schedule_post_turn, adventure)
 
 
 @router.delete("/{adventure_id}", status_code=204)

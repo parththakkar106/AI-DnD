@@ -10,11 +10,12 @@ from collections import Counter
 from fastapi import Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from ... import models, notebook, schemas, summaries
+from ... import auth, models, notebook, schemas, summaries
 from ...context import cursors, lineage
 from ...database import get_db
+from ..settings import get_settings
 
-from .deps import current_adventure, get_row_or_404, router
+from .deps import CurrentUser, current_adventure, get_row_or_404, router
 
 RECENT_CHANGE_DEPTHS = 20  # The feed notice needs only the newest turns.
 
@@ -192,6 +193,36 @@ def delete_topic(
         adventure_id=adventure.id, topic_id=topic.id, branch_id=branch_id, depth=depth,
     ))
     db.commit()
+
+
+@router.post("/{adventure_id}/notebook/topics/{topic_id}/build", status_code=202)
+async def build_topic(
+    topic_id: int,
+    db: Session = Depends(get_db),
+    user: models.User = CurrentUser,
+    adventure: models.Adventure = Depends(current_adventure),
+):
+    """Starts filling a new topic from the story the notebook has already read.
+
+    The work runs as a background task, so the response returns before it
+    ends. The endpoint is async because `notebook.schedule_build` needs the
+    running event loop.
+
+    A topic with any version on the path is refused, so a build never writes
+    behind an entry that already has history. `Misc` is refused too, because
+    the notebook pass has read the story for it from the start. The shared
+    demo key is refused for the reason `regenerate_summary` gives.
+    """
+    topic = _visible_topic(db, adventure, topic_id)
+    if topic.is_misc:
+        raise HTTPException(409, "The Misc topic is built by the notebook pass")
+    if any(r.topic_id == topic.id for r in notebook.path_versions(db, adventure)):
+        raise HTTPException(409, "This topic already has entries")
+    if auth.resolve_provider_config(get_settings(db, user)).using_demo:
+        raise HTTPException(400, "Building a topic needs your own API key.")
+    if not notebook.schedule_build(adventure.id, topic.id):
+        raise HTTPException(409, "This topic is already being built")
+    return {"status": "started"}
 
 
 @router.post("/{adventure_id}/notebook/topics/{topic_id}/entries",

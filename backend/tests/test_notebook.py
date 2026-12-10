@@ -8,11 +8,12 @@ that rule.
     python -m pytest tests/test_notebook.py -v
 """
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 
 from app import memorybank, models, notebook, vectors
-from app.context import build_context, cursors, lineage
+from app.context import build_context, cursors, history, lineage
 from app.database import Base, SessionLocal, engine
 from app.providers import ProviderError
 
@@ -258,7 +259,7 @@ def test_a_large_topic_sends_pinned_then_the_most_similar_entries(db, monkeypatc
 
 
 def test_versions_land_at_the_last_node_of_the_block(db, monkeypatch):
-    adventure = make_adventure(db, 13)
+    adventure = make_adventure(db, 12)
     add_topic(db, adventure, "Gwen")
     db.commit()
 
@@ -269,12 +270,12 @@ def test_versions_land_at_the_last_node_of_the_block(db, monkeypatch):
     assert [r.text for r in rows] == ["Gwen waits by the river.", "The river is high."]
     assert {(r.depth, r.source_start, r.author) for r in rows} == {(5, 0, "ai")}
     assert cursors.NOTEBOOK.depth(db, adventure) == 5
-    # One block per turn: the second due block waits for the next run.
+    # One block is due, so the pass reads one block and no more.
     assert len(stub.prompts) == 1
 
 
 def test_a_reply_with_no_valid_change_still_moves_the_cursor(db, monkeypatch):
-    adventure = make_adventure(db, 13)
+    adventure = make_adventure(db, 12)
     run_pass(db, adventure, Stub("NONE"), monkeypatch)
 
     assert db.query(models.NotebookVersion).count() == 0
@@ -295,6 +296,144 @@ def test_a_provider_error_leaves_the_cursor(db, monkeypatch):
 
     assert db.query(models.NotebookVersion).count() == 0
     assert cursors.NOTEBOOK.depth(db, adventure) == lineage.NO_DEPTH
+
+
+# ---------------------------------------------------------------- catching up
+
+def test_the_chunks_stay_within_the_cap_and_at_least_one_block(monkeypatch):
+    monkeypatch.setattr(memorybank, "DIGEST_CHUNK_TOKENS", 1)
+    for count in (13, 80, 400):
+        actions = [SimpleNamespace(text=f"Action {i}.") for i in range(count)]
+        chunks = notebook._chunks(actions)
+        assert len(chunks) <= memorybank.MAX_DIGEST_CHUNKS
+        assert min(len(c) for c in chunks) >= memorybank.MEMORY_INTERVAL
+        assert [a for c in chunks for a in c] == actions
+
+
+def test_turning_it_on_late_catches_up_and_then_reads_only_the_gap(db, monkeypatch):
+    """40 turns with Advanced memory off, then on: the pass reads the story in
+    chunks, each chunk's versions land at its end, and basic memories stay as
+    they are. A second gap is read from where the first catch-up stopped."""
+    monkeypatch.setattr(memorybank, "DIGEST_CHUNK_TOKENS", 1)
+    adventure = make_adventure(db, 81)
+    db.add(models.Memory(adventure_id=adventure.id, text="A memory.", depth=5,
+                         source_start=0, branch_id=adventure.head_branch_id))
+    db.commit()
+
+    stub = Stub("ADD Misc: A fact.")
+    run_pass(db, adventure, stub, monkeypatch)
+
+    versions = db.query(models.NotebookVersion).order_by(models.NotebookVersion.id).all()
+    assert 1 < len(stub.prompts) <= memorybank.MAX_DIGEST_CHUNKS
+    assert len(versions) == len(stub.prompts)
+    starts = [v.source_start for v in versions]
+    assert starts[0] == 0
+    assert [v.depth for v in versions] == [s - 1 for s in starts[1:]] + [79]
+    assert cursors.NOTEBOOK.depth(db, adventure) == 79  # one action of slack
+    assert [(m.text, m.depth) for m in db.query(models.Memory)] == [("A memory.", 5)]
+
+    for i in range(20):
+        db.add(models.Action(adventure_id=adventure.id, type="do", text=f"Later {i}."))
+    db.commit()
+    stub.prompts.clear()
+    run_pass(db, adventure, stub, monkeypatch)
+
+    new = db.query(models.NotebookVersion).filter(models.NotebookVersion.depth > 79).all()
+    assert min(v.source_start for v in new) == 80
+    assert "Action 79." not in stub.prompts[0]
+    assert cursors.NOTEBOOK.depth(db, adventure) == 99
+
+
+def test_a_failed_chunk_keeps_the_chunks_before_it(db, monkeypatch):
+    monkeypatch.setattr(memorybank, "DIGEST_CHUNK_TOKENS", 1)
+    adventure = make_adventure(db, 31)
+
+    class FailsSecond(Stub):
+        async def complete(self, system, user, **kwargs):
+            self.prompts.append(user)
+            if len(self.prompts) == 2:
+                raise ProviderError("down")
+            return "ADD Misc: A fact."
+
+    run_pass(db, adventure, FailsSecond(), monkeypatch)
+
+    [version] = db.query(models.NotebookVersion).all()
+    assert cursors.NOTEBOOK.depth(db, adventure) == version.depth
+
+
+def test_a_chunk_sees_the_notebook_at_its_own_end(db, monkeypatch):
+    """A version deeper than the chunk would make an update tagged at the
+    chunk's end older than the text it replaced."""
+    adventure = make_adventure(db, 24)
+    entry = add_entry(db, adventure, notebook.misc_topic(db, adventure))
+    add_version(db, adventure, entry, 2, "Early text.")
+    add_version(db, adventure, entry, 23, "Late text.")  # at the tip
+    db.commit()
+
+    stub = Stub()
+    run_pass(db, adventure, stub, monkeypatch)
+
+    [prompt] = stub.prompts  # 23 settled actions, read as one chunk
+    assert "Early text." in prompt and "Late text." not in prompt
+
+
+# ---------------------------------------------------------------- topic build
+
+def test_a_topic_build_writes_at_chunk_ends_and_leaves_the_cursor(db, monkeypatch):
+    monkeypatch.setattr(memorybank, "DIGEST_CHUNK_TOKENS", 1)
+    adventure = make_adventure(db, 81)
+    gwen = add_topic(db, adventure, "Gwen")
+    node = history.after(adventure, 59, 1)[0]
+    cursors.NOTEBOOK.anchor_at(adventure, node)
+    db.commit()
+
+    stub = Stub("ADD Gwen: Gwen waits by the river.\nADD Misc: Not shown.")
+    monkeypatch.setattr(memorybank, "summary_provider", lambda s: stub)
+    asyncio.run(notebook.build_topic(adventure.id, gwen.id))
+    db.expire_all()
+
+    versions = db.query(models.NotebookVersion).order_by(models.NotebookVersion.id).all()
+    assert len(versions) == len(stub.prompts) > 1
+    assert all("Topic: Misc" not in p for p in stub.prompts)
+    assert {v.entry_id for v in versions} <= {e.id for e in db.query(models.NotebookEntry)
+                                              .filter_by(topic_id=gwen.id)}
+    assert [v.depth for v in versions][-1] == 60
+    assert cursors.NOTEBOOK.depth(db, adventure) == 60
+
+
+def test_two_builds_of_one_topic_start_one_task(monkeypatch):
+    calls = []
+
+    async def fake_build(adventure_id, topic_id):
+        calls.append(topic_id)
+
+    monkeypatch.setattr(notebook, "build_topic", fake_build)
+
+    async def press_twice():
+        started = [notebook.schedule_build(1, 7), notebook.schedule_build(1, 7)]
+        await asyncio.gather(*memorybank._tasks)
+        return started
+
+    assert asyncio.run(press_twice()) == [True, False]
+    assert calls == [7] and 7 not in notebook._building
+
+
+# ------------------------------------------------------------------- withdrawal
+
+def test_withdrawing_an_add_deletes_its_entry_and_rewinds_the_cursor(db):
+    adventure = make_adventure(db, 12)
+    node = history.after(adventure, 10, 1)[0]
+    entry = add_entry(db, adventure, notebook.misc_topic(db, adventure))
+    version = add_version(db, adventure, entry, node.depth, "A fact.")
+    version.source_start = 6
+    cursors.NOTEBOOK.anchor_at(adventure, node)
+    db.commit()
+
+    notebook.forget_node(db, adventure, node)
+    db.commit()
+
+    assert db.query(models.NotebookEntry).count() == 0
+    assert cursors.NOTEBOOK.depth(db, adventure) == 5
 
 
 # ------------------------------------------------------------------- retrieval

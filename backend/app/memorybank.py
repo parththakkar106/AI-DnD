@@ -275,9 +275,10 @@ def forget_node(db: Session, adventure: models.Adventure, action: models.Action)
     The opening node is the one exception, because migration 62 placed the whole
     pre-coordinate bank on it. See the comment on `lineage.ROOT_DEPTH`.
 
-    `summaries.forget_node` withdraws the story summary here as well. Both the
-    memories and the summary are work derived from this node, both are found by
-    its coordinate, and both must go when the node goes. One function covers
+    `summaries.forget_node` withdraws the story summary here as well, and
+    `notebook.forget_node` withdraws the notebook versions. All three are work
+    derived from this node, all are found by its coordinate, and all must go
+    when the node goes. One function covers
     every call site at once. The delete endpoint, undo, retry, and take
     switching all call this function, and none of them needs to know that the
     summary exists.
@@ -285,7 +286,14 @@ def forget_node(db: Session, adventure: models.Adventure, action: models.Action)
     Returns the number of memories withdrawn. The count excludes the summaries,
     because the callers report memories, and no test checks a combined number.
     """
+    # Imported here for the reason `run_post_turn` gives.
+    from . import notebook
+
     summaries.forget_node(db, adventure, action)
+    # The notebook rows go whether or not Advanced memory is on. Otherwise
+    # turning it back on would bring in versions from a take the player threw
+    # away.
+    notebook.forget_node(db, adventure, action)
     if action.branch_id is None or action.depth is None:
         return 0  # A pre-tree row. No path contains it, so nothing refers to it.
     doomed = (
@@ -887,6 +895,18 @@ async def regenerate(
     return text
 
 
+def digest_chunk_size(actions: list[models.Action]) -> int:
+    """Returns how many actions each chunk holds when `actions` is read in chunks.
+
+    The size aims at `DIGEST_CHUNK_TOKENS` per chunk, and it grows when that
+    would take more than `MAX_DIGEST_CHUNKS` chunks. `_story_digest` and the
+    notebook's catch-up both read a long stretch of story this way.
+    """
+    total = count_tokens("\n\n".join(a.text for a in actions))
+    chunks = min(max(-(-total // DIGEST_CHUNK_TOKENS), 1), MAX_DIGEST_CHUNKS)
+    return -(-len(actions) // chunks)
+
+
 async def _story_digest(
     adventure: models.Adventure, settings: models.Settings
 ) -> list[str]:
@@ -913,9 +933,7 @@ async def _story_digest(
     actions = history.story_actions(adventure)
     if not actions:
         return []
-    total = count_tokens("\n\n".join(a.text for a in actions))
-    chunks = min(max(-(-total // DIGEST_CHUNK_TOKENS), 1), MAX_DIGEST_CHUNKS)
-    per_chunk = -(-len(actions) // chunks)
+    per_chunk = digest_chunk_size(actions)
     provider = summary_provider(settings)
 
     lines: list[str] = []
