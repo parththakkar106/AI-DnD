@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { api } from './api'
 
 export function downloadJSON(obj, filename) {
@@ -122,7 +122,11 @@ export function splitTags(tags, { isPublic = false } = {}) {
 }
 
 /** One scenario on a card grid. Clicking the card opens the scenario, and
- * `onPlay(event, id)` handles the Play button. */
+ * `onPlay(event, id)` handles the Play button.
+ *
+ * The title is also a link to the scenario. A click handler on the card
+ * reaches only a mouse, so the link is the way in from the keyboard. It stops
+ * the click from reaching the card, which would navigate a second time. */
 export function ScenarioCard({ scenario: sc, delay, maxTags, onOpen, onPlay }) {
   return (
     <article
@@ -133,7 +137,7 @@ export function ScenarioCard({ scenario: sc, delay, maxTags, onOpen, onPlay }) {
       <div className="card-head">
         <ScenarioArt image={sc.image_url} icon={sc.icon} title={sc.title} />
         <div className="card-headings">
-          <h3>{sc.title}</h3>
+          <h3><Link to={`/scenarios/${sc.id}`} className="card-link" onClick={(e) => e.stopPropagation()}>{sc.title}</Link></h3>
         </div>
       </div>
       <p className="snippet">{sc.description || 'No description yet.'}</p>
