@@ -91,8 +91,10 @@ export default function ArtPicker({ title, image, icon, onChange, disabled }) {
     onChange({ image: '', icon: '' })
   }
 
+  // A div, not a label. A label forwards a click on its text or the preview to
+  // its first button, so clicking the preview opened the file picker.
   return (
-    <label className="field">
+    <div className="field">
       <span className="label">Cover art</span>
       <div className="art-picker">
         <span className="art-preview">
@@ -142,6 +144,6 @@ export default function ArtPicker({ title, image, icon, onChange, disabled }) {
           )}
         </div>
       </div>
-    </label>
+    </div>
   )
 }
