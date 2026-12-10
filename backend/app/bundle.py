@@ -253,7 +253,7 @@ def _exported_notebook(
             {"pinned": row.pinned, "versions": versions.get(row.id, [])}
         )
     return [
-        {"name": t.name, "keys": t.keys, "isMisc": t.is_misc,
+        {"name": t.name, "description": t.description, "isMisc": t.is_misc,
          "tombstones": tombstones.get(t.id, []), "entries": entries.get(t.id, [])}
         for t in db.query(T).filter(T.adventure_id == adventure.id).order_by(T.id)
     ]
@@ -567,7 +567,7 @@ def _planned_notebook(bundle: dict, branches: int) -> list[dict]:
                 entries.append({"pinned": bool(entry.get("pinned", False)), "versions": versions})
         topics.append({
             "name": name[:schemas.TOPIC_NAME_MAX],
-            "keys": str(raw.get("keys") or "")[:schemas.TOPIC_KEYS_MAX],
+            "description": str(raw.get("description") or "")[:schemas.TOPIC_DESCRIPTION_MAX],
             "isMisc": bool(raw.get("isMisc", False)),
             "tombstones": [coordinate(t) for t in dicts(raw.get("tombstones"))],
             "entries": entries,
@@ -727,7 +727,7 @@ def _write_notebook(
     """
     for spec in specs:
         topic = models.NotebookTopic(
-            adventure_id=adventure.id, name=spec["name"], keys=spec["keys"],
+            adventure_id=adventure.id, name=spec["name"], description=spec["description"],
             is_misc=spec["isMisc"],
         )
         db.add(topic)

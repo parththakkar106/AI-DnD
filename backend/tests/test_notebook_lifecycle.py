@@ -272,7 +272,7 @@ def test_an_export_round_trip_keeps_the_notebook(client):
         adventure = db.get(models.Adventure, client.adv_id)
         adventure.advanced_memory = True
         tip = history.newest(adventure)
-        gwen = models.NotebookTopic(adventure_id=adventure.id, name="Gwen", keys="ranger")
+        gwen = models.NotebookTopic(adventure_id=adventure.id, name="Gwen", description="The ranger.")
         db.add(gwen)
         db.flush()
         db.add(models.NotebookTopicTombstone(
@@ -302,8 +302,8 @@ def test_an_export_round_trip_keeps_the_notebook(client):
         assert adventure.advanced_memory is True
         assert cursors.NOTEBOOK.depth(db, adventure) == 2
         topics = db.query(models.NotebookTopic).filter_by(adventure_id=copy).all()
-        assert [(t.name, t.keys, t.is_misc) for t in topics] == [
-            ("Gwen", "ranger", False), ("Misc", "", True),
+        assert [(t.name, t.description, t.is_misc) for t in topics] == [
+            ("Gwen", "The ranger.", False), ("Misc", "", True),
         ]
         assert [t.depth for t in db.query(models.NotebookTopicTombstone)
                 .filter_by(adventure_id=copy)] == [2]

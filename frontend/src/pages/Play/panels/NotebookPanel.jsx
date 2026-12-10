@@ -20,14 +20,14 @@ const turnOf = (depth) => depth + 1
 
 function nameProblem(name) {
   if (!name.trim()) return 'Give the topic a name.'
-  // The pass reads `ADD <topic>: <text>` and splits keys on commas.
+  // The pass reads `ADD <topic>: <text>`, so a colon would end the name early.
   if (/[:,]/.test(name)) return 'A topic name cannot contain ":" or ",".'
   return null
 }
 
 function TopicForm({ topic, onSubmit, onCancel }) {
   const [name, setName] = useState(topic?.name ?? '')
-  const [keys, setKeys] = useState(topic?.keys ?? '')
+  const [description, setDescription] = useState(topic?.description ?? '')
   const [build, setBuild] = useState(true)
   const [error, setError] = useState(null)
   const [saving, setSaving] = useState(false)
@@ -42,7 +42,7 @@ function TopicForm({ topic, onSubmit, onCancel }) {
     setSaving(true)
     setError(null)
     try {
-      await onSubmit({ name: name.trim(), keys: keys.trim() }, build)
+      await onSubmit({ name: name.trim(), description: description.trim() }, build)
     } catch (err) {
       setError(err.message)
       setSaving(false)
@@ -57,9 +57,10 @@ function TopicForm({ topic, onSubmit, onCancel }) {
           onChange={(e) => setName(e.target.value)} />
       </label>
       <label className="field">
-        <span className="label">Keys (optional)</span>
-        <input type="text" maxLength={400} value={keys} placeholder="ranger, the archer"
-          onChange={(e) => setKeys(e.target.value)} />
+        <span className="label">What belongs here (optional)</span>
+        <input type="text" maxLength={400} value={description}
+          placeholder="The ranger: her loyalties, debts, and injuries"
+          onChange={(e) => setDescription(e.target.value)} />
       </label>
       {!topic && (
         <label className="script-attach">
@@ -299,9 +300,11 @@ function NotebookPanel({ advId, notebook, onReload, lastAiId, focusTopicId, onFo
               <span className="dim">{count} {count === 1 ? 'entry' : 'entries'}</span>
             </div>
             {topic.is_misc && (
-              <div className="branch-meta">Facts that belong to no other topic. Always sent.</div>
+              <div className="branch-meta">Important facts that fit no other topic.</div>
             )}
-            {!topic.is_misc && topic.keys && <div className="branch-meta">Keys: {topic.keys}</div>}
+            {!topic.is_misc && topic.description && (
+              <div className="branch-meta">{topic.description}</div>
+            )}
 
             {editingTopic === topic.id ? (
               <TopicForm topic={topic} onSubmit={(data) => updateTopic(topic, data)}
@@ -325,7 +328,7 @@ function NotebookPanel({ advId, notebook, onReload, lastAiId, focusTopicId, onFo
                     {count === 0 && (
                       <button type="button" onClick={() => build(topic.id)}>Build from story</button>
                     )}
-                    <button type="button" onClick={() => setEditingTopic(topic.id)}>Rename or keys</button>
+                    <button type="button" onClick={() => setEditingTopic(topic.id)}>Edit topic</button>
                     <button type="button" className="danger"
                       onClick={() => setConfirming(topic.id)}>Delete</button>
                   </>

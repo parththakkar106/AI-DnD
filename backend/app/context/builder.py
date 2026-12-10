@@ -235,8 +235,7 @@ def matched_key(keys: str, haystack: str) -> str | None:
     """Returns the first comma-separated key in `keys` found in `haystack`.
 
     `haystack` must already be lowercase. The caller lowercases it once for many
-    calls. This is the matching rule `match_cards` describes. The notebook pass
-    in `app/notebook.py` uses it too, to decide which topics a block mentions.
+    calls. This is the matching rule `match_cards` describes.
     """
     for key in (k.strip().lower() for k in keys.split(",")):
         if key and key in haystack:

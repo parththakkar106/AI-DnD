@@ -102,7 +102,7 @@ def read_notebook(
 
     return {
         "topics": [
-            {"id": t.id, "name": t.name, "keys": t.keys, "is_misc": t.is_misc,
+            {"id": t.id, "name": t.name, "description": t.description, "is_misc": t.is_misc,
              "entries": entries.get(t.id, [])}
             for t in topics
         ],
@@ -151,7 +151,7 @@ def create_topic(
             "Delete one to make room."
         )
     topic = models.NotebookTopic(
-        adventure_id=adventure.id, name=name, keys=payload.keys.strip()
+        adventure_id=adventure.id, name=name, description=payload.description.strip()
     )
     db.add(topic)
     db.commit()
@@ -166,14 +166,14 @@ def update_topic(
     db: Session = Depends(get_db),
     adventure: models.Adventure = Depends(current_adventure),
 ):
-    """Renames a topic or replaces its keys. The response carries no entries."""
+    """Renames a topic or replaces its description. The response carries no entries."""
     topic = _visible_topic(db, adventure, topic_id)
     if payload.name is not None:
         if topic.is_misc:
             raise HTTPException(400, "The Misc topic cannot be renamed")
         topic.name = _check_name(db, adventure, payload.name, topic.id)
-    if payload.keys is not None:
-        topic.keys = payload.keys.strip()
+    if payload.description is not None:
+        topic.description = payload.description.strip()
     db.commit()
     return topic
 

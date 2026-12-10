@@ -80,7 +80,7 @@ def test_misc_cannot_be_deleted_or_renamed(client):
 
 
 def test_deleting_a_topic_hides_it(client):
-    r = client.post(f"{client.base}/notebook/topics", json={"name": "Gwen", "keys": "ranger"})
+    r = client.post(f"{client.base}/notebook/topics", json={"name": "Gwen", "description": "The ranger"})
     topic_id = r.json()["id"]
     assert client.delete(f"{client.base}/notebook/topics/{topic_id}").status_code == 204
     assert topics(client) == []

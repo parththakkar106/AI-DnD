@@ -413,7 +413,7 @@ class NotebookTopic(Base):
     name: Mapped[str] = mapped_column(String(80), default="")
     # Optional comma-separated aliases. The pass sends a topic to the model only
     # when the block mentions its name or one of these.
-    keys: Mapped[str] = mapped_column(String(400), default="")
+    description: Mapped[str] = mapped_column(String(400), default="")
     # True on the built-in `Misc` topic, which cannot be renamed or deleted and
     # does not count toward the topic cap.
     is_misc: Mapped[bool] = mapped_column(Boolean, default=False)
