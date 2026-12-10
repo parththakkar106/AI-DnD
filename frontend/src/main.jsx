@@ -8,15 +8,31 @@ import Scenarios from './pages/Scenarios.jsx'
 import ScenarioEditor from './pages/ScenarioEditor.jsx'
 import Play from './pages/Play'
 import Scripts from './pages/Scripts.jsx'
-import ScriptEditor from './pages/ScriptEditor.jsx'
 import Settings from './pages/Settings.jsx'
 import Chat from './pages/Chat.jsx'
-import Analytics from './pages/Analytics.jsx'
 import Feedback from './pages/Feedback.jsx'
 import { trackKeyboardInset } from './keyboard.js'
 import './index.css'
 
 trackKeyboardInset()
+
+// Loads a page's module on first visit. The script editor carries CodeMirror
+// and the analytics page is owner only, so bundling them up front made every
+// player download both before the first screen could render.
+const lazyPage = (load) => async () => ({ Component: (await load()).default })
+
+// A deploy replaces the chunk files, so a tab opened before it asks for a chunk
+// name that no longer exists and the import fails. Reload once to fetch the
+// new index.html and its chunk names.
+// shortcut: one reload per tab session. A second deploy in the same session
+// shows the router's error page; clear the flag on a successful load if that
+// matters.
+window.addEventListener('vite:preloadError', (event) => {
+  if (sessionStorage.getItem('aidnd.chunkReload')) return
+  sessionStorage.setItem('aidnd.chunkReload', '1')
+  event.preventDefault()
+  window.location.reload()
+})
 
 const router = createBrowserRouter([
   {
@@ -29,13 +45,13 @@ const router = createBrowserRouter([
       { path: 'scenarios/:id', element: <ScenarioEditor /> },
       { path: 'play/:id', element: <Play /> },
       { path: 'scripts', element: <Scripts /> },
-      { path: 'scripts/:id', element: <ScriptEditor /> },
+      { path: 'scripts/:id', lazy: lazyPage(() => import('./pages/ScriptEditor.jsx')) },
       { path: 'settings', element: <Settings /> },
       { path: 'feedback', element: <Feedback /> },
       // Power users only — the page redirects home and the API 404s otherwise.
       { path: 'chat', element: <Chat /> },
       // Owner only, by a separate allowlist; same redirect-and-404 treatment.
-      { path: 'analytics', element: <Analytics /> },
+      { path: 'analytics', lazy: lazyPage(() => import('./pages/Analytics.jsx')) },
     ],
   },
 ])
