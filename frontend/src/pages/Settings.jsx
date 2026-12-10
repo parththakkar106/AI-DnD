@@ -53,9 +53,10 @@ export default function Settings() {
   const [apiKey, setApiKey] = useState('')
   const [testResult, setTestResult] = useState(null)
   const [saved, setSaved] = useState('')
+  const [loadError, setLoadError] = useState('')
 
   useEffect(() => {
-    api.getSettings().then(setSettings)
+    api.getSettings().then(setSettings).catch((err) => setLoadError(err.message))
   }, [])
 
   const setField = (field, value) => setSettings({ ...settings, [field]: value })
@@ -107,6 +108,14 @@ export default function Settings() {
     }
   }
 
+  if (loadError) {
+    return (
+      <div className="page" style={{ maxWidth: 640 }}>
+        <h1>Settings</h1>
+        <div className="test-error" role="alert">Couldn’t load settings: {loadError}</div>
+      </div>
+    )
+  }
   if (!settings) return null
   const demo = me?.demo
 

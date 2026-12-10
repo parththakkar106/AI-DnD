@@ -1,5 +1,6 @@
 // The memory bank panel: the entries retrieval can pull into a prompt.
 
+import { useToast } from '../../../components'
 import { useCallback, useEffect, useState } from 'react'
 import { api } from '../../../api'
 import { AutoTextarea } from '../../../components'
@@ -85,22 +86,37 @@ function MemoryPanel({ adventure, setAdventure, refreshKey, notebook, onNotebook
     if (field === 'advanced_memory' && value) onNotebookReload()
   }
 
+  const toast = useToast()
   const change = async (memory, data) => {
-    const updated = await api.updateMemory(adventure.id, memory.id, data)
-    setMemories((prev) => prev.map((m) => (m.id === memory.id ? updated : m)))
+    try {
+      const updated = await api.updateMemory(adventure.id, memory.id, data)
+      setMemories((prev) => prev.map((m) => (m.id === memory.id ? updated : m)))
+    } catch (err) {
+      toast(err.message, 'error')
+    }
   }
 
   const remove = async (memory) => {
-    await api.deleteMemory(adventure.id, memory.id)
-    setMemories((prev) => prev.filter((m) => m.id !== memory.id))
+    try {
+      await api.deleteMemory(adventure.id, memory.id)
+      setMemories((prev) => prev.filter((m) => m.id !== memory.id))
+    } catch (err) {
+      toast(err.message, 'error')
+    }
   }
 
   const add = async () => {
     const text = newText.trim()
     if (!text) return
     setNewText('')
-    const memory = await api.createMemory(adventure.id, text)
-    setMemories((prev) => [...prev, memory])
+    try {
+      const memory = await api.createMemory(adventure.id, text)
+      setMemories((prev) => [...prev, memory])
+    } catch (err) {
+      // Put the text back, or the memory the player typed is gone.
+      setNewText(text)
+      toast(err.message, 'error')
+    }
   }
 
   const active = memories?.filter((m) => !m.forgotten) ?? []

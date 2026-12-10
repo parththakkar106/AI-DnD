@@ -1,7 +1,7 @@
 /* ---------- Forms ---------- */
 
-label.field { display: block; margin-bottom: 14px; }
-label.field .label {
+.field { display: block; margin-bottom: 14px; }
+.field .label {
   display: block;
   font-size: 0.72rem;
   font-weight: 600;

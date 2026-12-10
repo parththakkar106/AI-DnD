@@ -1,5 +1,5 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { createContext, useCallback, useContext, useEffect, useId, useRef, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { api } from './api'
 
 export function downloadJSON(obj, filename) {
@@ -9,7 +9,9 @@ export function downloadJSON(obj, filename) {
   a.href = url
   a.download = filename
   a.click()
-  URL.revokeObjectURL(url)
+  // Revoke on a later task. Some browsers, Safari among them, start the
+  // download after click() returns, and a URL revoked first downloads nothing.
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 export function pickJSONFile() {
@@ -122,7 +124,11 @@ export function splitTags(tags, { isPublic = false } = {}) {
 }
 
 /** One scenario on a card grid. Clicking the card opens the scenario, and
- * `onPlay(event, id)` handles the Play button. */
+ * `onPlay(event, id)` handles the Play button.
+ *
+ * The title is also a link to the scenario. A click handler on the card
+ * reaches only a mouse, so the link is the way in from the keyboard. It stops
+ * the click from reaching the card, which would navigate a second time. */
 export function ScenarioCard({ scenario: sc, delay, maxTags, onOpen, onPlay }) {
   return (
     <article
@@ -133,7 +139,7 @@ export function ScenarioCard({ scenario: sc, delay, maxTags, onOpen, onPlay }) {
       <div className="card-head">
         <ScenarioArt image={sc.image_url} icon={sc.icon} title={sc.title} />
         <div className="card-headings">
-          <h3>{sc.title}</h3>
+          <h3><Link to={`/scenarios/${sc.id}`} className="card-link" onClick={(e) => e.stopPropagation()}>{sc.title}</Link></h3>
         </div>
       </div>
       <p className="snippet">{sc.description || 'No description yet.'}</p>
@@ -255,8 +261,16 @@ export function extractPlaceholders(...texts) {
 export function BeginAdventureModal({ title, names = [], onSubmit, onCancel }) {
   const [persona, setPersona] = useState({ name: '', pronouns: '', desc: '' })
   const [values, setValues] = useState(Object.fromEntries(names.map((n) => [n, ''])))
+  const titleId = useId()
 
   const setField = (field, value) => setPersona((p) => ({ ...p, [field]: value }))
+
+  // Esc cancels, like a click on the overlay.
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onCancel() }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onCancel])
 
   const submit = (e) => {
     e.preventDefault()
@@ -265,8 +279,9 @@ export function BeginAdventureModal({ title, names = [], onSubmit, onCancel }) {
 
   return (
     <div className="modal-overlay" onClick={onCancel}>
-      <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={submit}>
-        <h2>{title}</h2>
+      <form className="modal" onClick={(e) => e.stopPropagation()} onSubmit={submit}
+        role="dialog" aria-modal="true" aria-labelledby={titleId}>
+        <h2 id={titleId}>{title}</h2>
         <p className="modal-hint">
           Who are you playing as? Leave these blank to play as an unnamed character.
         </p>
@@ -430,7 +445,7 @@ export function AuthModal({ mode: initialMode, onClose, onAuthed, retentionDays,
   return (
     <div className="modal-overlay" onClick={onClose}>
       <form className="modal auth-modal" onClick={(e) => e.stopPropagation()} onSubmit={submit}
-        aria-labelledby="auth-title">
+        role="dialog" aria-modal="true" aria-labelledby="auth-title">
         <div className="auth-crest" aria-hidden="true">❖</div>
         <h2 id="auth-title">{registering ? 'Create an account' : 'Welcome back'}</h2>
         <p className="modal-hint auth-hint">

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../api'
 import { CardSkeleton, downloadJSON, pickJSONFile, ScenarioArt, useToast } from '../components'
 
@@ -98,7 +98,12 @@ export default function Adventures() {
               <div className="card-head">
                 <ScenarioArt image={adv.image_url} icon={adv.icon} title={adv.title} large />
                 <div className="card-headings">
-                  <h3>{adv.title}</h3>
+                  {/* The link is the keyboard's way in; see ScenarioCard. */}
+                  <h3>
+                    <Link to={`/play/${adv.id}`} className="card-link" onClick={(e) => e.stopPropagation()}>
+                      {adv.title}
+                    </Link>
+                  </h3>
                   <p className="card-from">
                     {/* Adventures inherit the scenario's title, so only name
                         the source when it actually differs. */}

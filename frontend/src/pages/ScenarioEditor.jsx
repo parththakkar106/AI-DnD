@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { api } from '../api'
-import { Field, StoryCardRow, downloadJSON } from '../components'
+import { Field, StoryCardRow, downloadJSON, useBeginAdventure } from '../components'
 import { useDebouncedSave } from '../hooks/useDebouncedSave'
 import { useStoryCards } from '../hooks/useStoryCards'
 import ArtPicker from '../ArtPicker'
@@ -30,11 +30,20 @@ export default function ScenarioEditor() {
     api.listScripts().then(setAllScripts).catch(() => {})
   }, [id, navigate])
 
+  // A failed save stays on screen until the next one succeeds. The form
+  // already shows the edit, so a status that fades would let it pass unseen.
+  const saveFailed = (err) => setStatus(`Save failed: ${err.message}`)
+
   const setField = (field, value) => {
     const next = { ...scenario, [field]: value }
     setScenario(next)
     debounceSave(field, async () => {
-      await api.updateScenario(id, { [field]: value })
+      try {
+        await api.updateScenario(id, { [field]: value })
+      } catch (err) {
+        saveFailed(err)
+        return
+      }
       setStatus('Saved')
       setTimeout(() => setStatus(''), 1500)
     })
@@ -45,7 +54,12 @@ export default function ScenarioEditor() {
   const setFields = (patch) => {
     setScenario((prev) => ({ ...prev, ...patch }))
     debounceSave('art', async () => {
-      await api.updateScenario(id, patch)
+      try {
+        await api.updateScenario(id, patch)
+      } catch (err) {
+        saveFailed(err)
+        return
+      }
       setStatus('Saved')
       setTimeout(() => setStatus(''), 1500)
     })
@@ -85,7 +99,12 @@ export default function ScenarioEditor() {
   }
 
   const saveSchema = async (parsed) => {
-    await api.updateScenario(id, { stat_schema: parsed })
+    try {
+      await api.updateScenario(id, { stat_schema: parsed })
+    } catch (err) {
+      saveFailed(err)
+      return
+    }
     setScenario((s) => ({ ...s, stat_schema: parsed }))
     setStatus('Saved')
     setTimeout(() => setStatus(''), 1500)
@@ -133,10 +152,10 @@ export default function ScenarioEditor() {
     navigate('/scenarios')
   }
 
-  const play = async () => {
-    const adv = await api.createAdventure({ scenario_id: Number(id) })
-    navigate(`/play/${adv.id}`)
-  }
+  // The same start as the Play buttons on the scenario lists. Creating the
+  // adventure directly skipped the persona and ${Placeholder} questions, and
+  // a double click created two adventures.
+  const { start: startAdventure, modal: beginModal } = useBeginAdventure()
 
   if (!scenario) return null
   // Shared demo scenarios (Phase 8) are visible to everyone but owned by no
@@ -151,7 +170,7 @@ export default function ScenarioEditor() {
           <span style={{ color: 'var(--text-dim)', fontSize: '0.85rem' }}>{status}</span>
           <button onClick={exportScenario}>Export</button>
           {!readOnly && <button className="danger" onClick={deleteScenario}>Delete</button>}
-          <button className="primary" onClick={play}>Play</button>
+          <button className="primary" onClick={(e) => startAdventure(e, Number(id))}>Play</button>
         </div>
       </div>
 
@@ -283,6 +302,7 @@ export default function ScenarioEditor() {
         ))
       )}
       </fieldset>
+      {beginModal}
     </div>
   )
 }

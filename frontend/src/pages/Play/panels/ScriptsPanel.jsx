@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react'
 import { api } from '../../../api'
-import { downloadJSON } from '../../../components'
+import { downloadJSON, useToast } from '../../../components'
 
 const SCRIPT_HOOKS = [
   ['Shared library', 'library_js'],
@@ -20,10 +20,15 @@ function ScriptsPanel({ advId }) {
   }, [advId])
 
   const [syncingId, setSyncingId] = useState(null)
+  const toast = useToast()
 
   const toggle = async (script) => {
-    const updated = await api.updateAdventureScript(advId, script.id, { enabled: !script.enabled })
-    setScripts((prev) => prev.map((s) => (s.id === script.id ? updated : s)))
+    try {
+      const updated = await api.updateAdventureScript(advId, script.id, { enabled: !script.enabled })
+      setScripts((prev) => prev.map((s) => (s.id === script.id ? updated : s)))
+    } catch (err) {
+      toast(err.message, 'error')
+    }
   }
 
   // Pull the latest code from the library script this copy was made from.
@@ -32,6 +37,8 @@ function ScriptsPanel({ advId }) {
     try {
       const updated = await api.syncAdventureScript(advId, script.id)
       setScripts((prev) => prev.map((s) => (s.id === script.id ? updated : s)))
+    } catch (err) {
+      toast(err.message, 'error')
     } finally {
       setSyncingId(null)
     }

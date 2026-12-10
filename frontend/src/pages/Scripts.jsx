@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../api'
 import { pickJSONFile, useToast } from '../components'
 
@@ -48,7 +48,10 @@ export default function Scripts() {
         <div className="card-grid">
           {scripts.map((s) => (
             <div key={s.id} className="card" onClick={() => navigate(`/scripts/${s.id}`)}>
-              <h3>{s.name}</h3>
+              {/* The link is the keyboard's way in; see ScenarioCard. */}
+              <h3>
+                <Link to={`/scripts/${s.id}`} className="card-link" onClick={(e) => e.stopPropagation()}>{s.name}</Link>
+              </h3>
               <p>{s.description || 'No description'}</p>
               <div className="meta">
                 {['library', 'input', 'context', 'output']

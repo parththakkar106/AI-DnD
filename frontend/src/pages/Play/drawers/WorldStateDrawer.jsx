@@ -162,7 +162,10 @@ function WorldStateDrawer({ advId, refreshKey, personaName }) {
       .catch(() => setFailed(true))
   }, [advId])
 
-  useEffect(() => { load() }, [load, refreshKey])
+  // Read only while the drawer is open. `refreshKey` changes twice per turn,
+  // and the drawer starts closed, so loading regardless fetched state on every
+  // turn that nobody was looking at. Opening it reads the current state.
+  useEffect(() => { if (open) load() }, [open, load, refreshKey])
 
   const refresh = () => { load(); setTick((t) => t + 1) }
 
