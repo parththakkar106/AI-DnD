@@ -9,7 +9,9 @@ export function downloadJSON(obj, filename) {
   a.href = url
   a.download = filename
   a.click()
-  URL.revokeObjectURL(url)
+  // Revoke on a later task. Some browsers, Safari among them, start the
+  // download after click() returns, and a URL revoked first downloads nothing.
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
 export function pickJSONFile() {
