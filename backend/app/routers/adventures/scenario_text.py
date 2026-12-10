@@ -8,7 +8,7 @@ scenario's current content.
 import re
 
 
-from ... import models, worldstate
+from ... import models, schemas, worldstate
 
 
 PLACEHOLDER_RE = re.compile(r"\$\{([^}]+)\}")
@@ -17,13 +17,27 @@ PLACEHOLDER_RE = re.compile(r"\$\{([^}]+)\}")
 def fill_placeholders(text: str, values: dict[str, str]) -> str:
     """Replaces `${Name}` with the player-provided value.
 
-    Unknown names are left unchanged.
+    Unknown names are left unchanged. A token whose answer would grow the result
+    past `schemas.PROSE_MAX` is also left unchanged. The text can repeat one
+    token thousands of times, so without the limit a long answer multiplies into
+    gigabytes and exhausts the server's memory.
     """
     if not text or not values:
         return text
-    return PLACEHOLDER_RE.sub(
-        lambda m: values.get(m.group(1).strip(), m.group(0)), text
-    )
+    budget = max(schemas.PROSE_MAX - len(text), 0)
+
+    def fill(match: re.Match) -> str:
+        nonlocal budget
+        value = values.get(match.group(1).strip())
+        if value is None:
+            return match.group(0)
+        growth = len(value) - len(match.group(0))
+        if growth > budget:
+            return match.group(0)
+        budget -= growth
+        return value
+
+    return PLACEHOLDER_RE.sub(fill, text)
 
 
 # Adventure fields that start as a copy of the scenario's text, so "Update from
