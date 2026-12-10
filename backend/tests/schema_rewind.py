@@ -35,6 +35,11 @@ from sqlalchemy.engine import Engine
 # `ADD COLUMN` migration that is a drop, and for a `DROP COLUMN` migration it is
 # an add.
 _UNDO: list[tuple[int, tuple[str, ...]]] = [
+    # Advanced memory: the toggle and the notebook cursor. The notebook tables
+    # and their indexes stay, because `create_all` makes them on any database.
+    (86, ("ALTER TABLE adventures DROP COLUMN notebook_cursor_depth",)),
+    (85, ("ALTER TABLE adventures DROP COLUMN notebook_cursor_branch_id",)),
+    (84, ("ALTER TABLE adventures DROP COLUMN advanced_memory",)),
     # A guest account is written down when the visitor needs one, and
     # `visitor_key` is which visitor it was written down for. The index goes
     # first: SQLite will not drop a column an index still names.

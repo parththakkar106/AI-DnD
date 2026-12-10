@@ -6,6 +6,7 @@
     [Plot Essentials]        always included (classic "Memory")
     [Story Summary]          always included (manual in Phase 3, auto in Phase 6)
     [Used Memories]          top-K memory-bank retrievals (Phase 6, when enabled)
+    [Notebook]               top-K notebook entries, by topic (Phase 21, when enabled)
     [Triggered Story Cards]  "World Lore: <entry>", conditional; first dropped when over budget
     [Story history]          newest actions that fit the remaining token budget
     [Author's Note]          injected AUTHORS_NOTE_DEPTH actions before the end of history
@@ -222,13 +223,25 @@ def match_cards(cards: list[models.StoryCard], window_text: str) -> list[dict]:
     haystack = window_text.lower()
     matched = []
     for card in cards:
-        for key in (k.strip().lower() for k in card.keys.split(",")):
-            if key and key in haystack:
-                matched.append(
-                    {"id": card.id, "name": card.name, "keyword": key, "entry": card.entry}
-                )
-                break
+        key = matched_key(card.keys, haystack)
+        if key is not None:
+            matched.append(
+                {"id": card.id, "name": card.name, "keyword": key, "entry": card.entry}
+            )
     return matched
+
+
+def matched_key(keys: str, haystack: str) -> str | None:
+    """Returns the first comma-separated key in `keys` found in `haystack`.
+
+    `haystack` must already be lowercase. The caller lowercases it once for many
+    calls. This is the matching rule `match_cards` describes. The notebook pass
+    in `app/notebook.py` uses it too, to decide which topics a block mentions.
+    """
+    for key in (k.strip().lower() for k in keys.split(",")):
+        if key and key in haystack:
+            return key
+    return None
 
 
 def build_context(
@@ -236,10 +249,13 @@ def build_context(
     settings: models.Settings,
     memory_bank: dict | None = None,
     exclude_action_id: int | None = None,
+    notebook: dict | None = None,
 ) -> tuple[str, str, dict]:
     """Returns (system_text, story_text, context_report). `memory_bank` is the
     result of memorybank.retrieve_memories (None when the bank is off);
-    `exclude_action_id` omits one action from the story (see history.py)."""
+    `exclude_action_id` omits one action from the story (see history.py);
+    `notebook` is the result of notebook.retrieve (None when Advanced memory is
+    off)."""
     script_mem = _script_memory(adventure)
 
     # ----- The static block, which is identical on every turn -----
@@ -303,6 +319,17 @@ def build_context(
     if memory_bank and memory_bank.get("used"):
         lines_text = "\n".join(f"- {m['text']}" for m in memory_bank["used"])
         memories_section = Section("used_memories", f"Memories:\n{lines_text}")
+    notebook_section = None
+    if notebook and notebook.get("used"):
+        # One line per topic, so the model reads the entries about one subject
+        # together. A dict keeps the topics in the order of their best entry.
+        by_topic: dict[str, list[str]] = {}
+        for item in notebook["used"]:
+            by_topic.setdefault(item["topic"], []).append(item["text"])
+        lines_text = "\n".join(
+            f"- {topic}: {' '.join(texts)}" for topic, texts in by_topic.items()
+        )
+        notebook_section = Section("notebook", f"Notebook:\n{lines_text}")
     world_state_section = None
     refusal_note = ""
     if has_ws:
@@ -339,7 +366,8 @@ def build_context(
         sum(s.tokens for s in system_sections)
         + sum(
             s.tokens
-            for s in (summary_section, memories_section, world_state_section)
+            for s in (summary_section, memories_section, notebook_section,
+                      world_state_section)
             if s is not None
         )
         + count_tokens(authors_note)
@@ -425,7 +453,8 @@ def build_context(
     # The live sections, ordered from least to most volatile. See the comment
     # where they are built. They go below the history so that the history stays
     # cached, and above the final sections so that those stay last.
-    for live in (summary_section, lore_section, memories_section, world_state_section):
+    for live in (summary_section, lore_section, memories_section, notebook_section,
+                 world_state_section):
         if live is not None:
             note_sections.append(live)
     if front_memory:
@@ -460,6 +489,7 @@ def build_context(
         },
         "cards": card_records,
         "memories": memory_bank,
+        "notebook": notebook,
         "history": {
             "included": len(included_actions),
             # The count covers the whole story rather than the window fetched

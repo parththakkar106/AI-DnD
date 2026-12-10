@@ -36,6 +36,7 @@ from . import (  # noqa: F401
     refresh,
     insights,
     memories,
+    notebook,
     summary,
     actions,
     worlddelta,

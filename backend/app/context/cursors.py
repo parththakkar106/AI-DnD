@@ -121,6 +121,10 @@ class Cursor:
 MEMORY = Cursor("memory")
 SUMMARY = Cursor("summary")
 ALL = (MEMORY, SUMMARY)
+# Advanced memory's notebook pass. It stays out of `ALL`, because `rewind_all`
+# moves the memory and summary cursors together only because the summary folds
+# in memories. The notebook feeds neither, so it rewinds on its own.
+NOTEBOOK = Cursor("notebook")
 
 
 def rewind_all(

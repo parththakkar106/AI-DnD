@@ -13,7 +13,8 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 
 from ... import (
-    analytics, attempts, auth, limits, memorybank, models, schemas, tree, worldstate,
+    analytics, attempts, auth, limits, memorybank, models, notebook, schemas, tree,
+    worldstate,
 )
 from ...context import build_context, cursors
 from ...database import get_db
@@ -174,12 +175,19 @@ async def _generate_turn(
             if adventure.memory_bank_enabled
             else None
         )
+        notes = None
     else:
+        # One dict for both rankings, so the turn embeds the recent story once.
+        query: dict = {}
         memories = await memorybank.retrieve_memories(
-            adventure, settings, update_stats=True, exclude_action_id=replacing_id
+            adventure, settings, update_stats=True, exclude_action_id=replacing_id,
+            query=query,
+        )
+        notes = await notebook.retrieve(
+            adventure, settings, exclude_action_id=replacing_id, query=query
         )
     system_text, story_text, snapshot = build_context(
-        adventure, settings, memories, exclude_action_id=replacing_id
+        adventure, settings, memories, exclude_action_id=replacing_id, notebook=notes
     )
 
     # onModelContext: scripts read, and can rewrite, the whole assembled

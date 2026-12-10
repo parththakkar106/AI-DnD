@@ -7,7 +7,7 @@ returns the prompt a turn was actually generated from. Neither writes anything.
 from fastapi import Depends, HTTPException
 from sqlalchemy.orm import Session
 
-from ... import auth, memorybank, models
+from ... import auth, memorybank, models, notebook
 from ...context import build_context
 from ...database import get_db
 from ..settings import get_settings
@@ -29,9 +29,14 @@ async def dry_run_context(
             if adventure.memory_bank_enabled
             else None
         )
+        notes = None
     else:
-        memories = await memorybank.retrieve_memories(adventure, settings, update_stats=False)
-    _, _, report = build_context(adventure, settings, memories)
+        query: dict = {}
+        memories = await memorybank.retrieve_memories(
+            adventure, settings, update_stats=False, query=query
+        )
+        notes = await notebook.retrieve(adventure, settings, query=query)
+    _, _, report = build_context(adventure, settings, memories, notebook=notes)
     return report
 
 

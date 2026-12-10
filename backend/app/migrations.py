@@ -362,6 +362,17 @@ MIGRATIONS: list[tuple[int, str | dict[str, str]]] = [
     (81, "ALTER TABLE settings ADD COLUMN demo_model VARCHAR(200) NOT NULL DEFAULT ''"),
     (82, "ALTER TABLE settings ADD COLUMN demo_fallback BOOLEAN NOT NULL DEFAULT FALSE"),
     (83, "UPDATE settings SET demo_model = 'google/gemma-4-26b-a4b-it:free'"),
+    # Phase 21: Advanced memory. `create_all` makes the four notebook tables on
+    # both fresh and existing databases. The work left here is the toggle, the
+    # notebook cursor, and the indexes every read filters on, as migration 77
+    # added for `summaries`.
+    (84, "ALTER TABLE adventures ADD COLUMN advanced_memory BOOLEAN NOT NULL DEFAULT FALSE"),
+    (85, "ALTER TABLE adventures ADD COLUMN notebook_cursor_branch_id INTEGER"),
+    (86, "ALTER TABLE adventures ADD COLUMN notebook_cursor_depth INTEGER NOT NULL DEFAULT -1"),
+    (87, "CREATE INDEX IF NOT EXISTS ix_notebook_versions_adventure_branch_depth "
+         "ON notebook_versions (adventure_id, branch_id, depth)"),
+    (88, "CREATE INDEX IF NOT EXISTS ix_notebook_topic_tombstones_adventure_branch_depth "
+         "ON notebook_topic_tombstones (adventure_id, branch_id, depth)"),
 ]
 
 LATEST_VERSION = max((v for v, _ in MIGRATIONS), default=1)

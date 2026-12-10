@@ -165,6 +165,12 @@ class Adventure(Base):
     memory_cursor_depth: Mapped[int] = mapped_column(Integer, default=-1)
     summary_cursor_branch_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
     summary_cursor_depth: Mapped[int] = mapped_column(Integer, default=-1)
+    # Phase 21: Advanced memory, the notebook beside the memory bank. Off by
+    # default, so an existing adventure behaves as before. The cursor works like
+    # the two above, and `app/notebook.py` owns everything that reads it.
+    advanced_memory: Mapped[bool] = mapped_column(Boolean, default=False)
+    notebook_cursor_branch_id: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    notebook_cursor_depth: Mapped[int] = mapped_column(Integer, default=-1)
     # Phase 14: where the story is being played. `head_branch_id` names the
     # branch, and `head_depth` gives the depth of its newest node.
     #
@@ -388,6 +394,109 @@ class Summary(Base):
 
     __table_args__ = (
         Index("ix_summaries_adventure_branch_depth", "adventure_id", "branch_id", "depth"),
+    )
+
+
+class NotebookTopic(Base):
+    """Phase 21: one topic in an adventure's notebook, such as a character.
+
+    A topic belongs to the whole adventure, as a story card does, so it has no
+    coordinate. Its entries and its deletions have one. A deletion is a row in
+    `notebook_topic_tombstones`, so going back past it shows the topic again.
+    See `app/notebook.py`.
+    """
+
+    __tablename__ = "notebook_topics"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    adventure_id: Mapped[int] = mapped_column(ForeignKey("adventures.id", ondelete="CASCADE"))
+    name: Mapped[str] = mapped_column(String(80), default="")
+    # Optional comma-separated aliases. The pass sends a topic to the model only
+    # when the block mentions its name or one of these.
+    keys: Mapped[str] = mapped_column(String(400), default="")
+    # True on the built-in `Misc` topic, which cannot be renamed or deleted and
+    # does not count toward the topic cap.
+    is_misc: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+
+class NotebookTopicTombstone(Base):
+    """Phase 21: the deletion of a topic, at the head the player deleted it from.
+
+    A topic is hidden at a point when one of these sits on the path at or before
+    that point. A deletion on one branch therefore does not hide the topic on a
+    sibling branch.
+    """
+
+    __tablename__ = "notebook_topic_tombstones"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    adventure_id: Mapped[int] = mapped_column(ForeignKey("adventures.id", ondelete="CASCADE"))
+    topic_id: Mapped[int] = mapped_column(ForeignKey("notebook_topics.id", ondelete="CASCADE"))
+    branch_id: Mapped[int | None] = mapped_column(
+        ForeignKey("branches.id", ondelete="CASCADE"), nullable=True
+    )
+    depth: Mapped[int | None] = mapped_column(Integer, nullable=True)
+
+    __table_args__ = (
+        Index("ix_notebook_topic_tombstones_adventure_branch_depth",
+              "adventure_id", "branch_id", "depth"),
+    )
+
+
+class NotebookEntry(Base):
+    """Phase 21: one entry in a topic. The row gives the entry a stable id.
+
+    The text lives in `notebook_versions`. `pinned` lives here, because a pin is
+    the player's standing choice about the entry rather than a fact at a point
+    in the story.
+    """
+
+    __tablename__ = "notebook_entries"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    topic_id: Mapped[int] = mapped_column(ForeignKey("notebook_topics.id", ondelete="CASCADE"))
+    # Repeated from the topic so that a read filters on one column.
+    adventure_id: Mapped[int] = mapped_column(ForeignKey("adventures.id", ondelete="CASCADE"))
+    # Set by the player. The pass does not change a pinned entry, and retrieval
+    # always includes it.
+    pinned: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class NotebookVersion(Base):
+    """Phase 21: one version of an entry, in an append-only log.
+
+    The coordinate columns mirror `Memory`. A read takes, for each entry, the
+    newest version on the path at or before the point being read. A version
+    with `deleted` set is a tombstone and hides the entry from that point on.
+    """
+
+    __tablename__ = "notebook_versions"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    adventure_id: Mapped[int] = mapped_column(ForeignKey("adventures.id", ondelete="CASCADE"))
+    entry_id: Mapped[int] = mapped_column(ForeignKey("notebook_entries.id", ondelete="CASCADE"))
+    # The entry's full text at this version. Empty on a tombstone.
+    text: Mapped[str] = mapped_column(Text, default="")
+    deleted: Mapped[bool] = mapped_column(Boolean, default=False)
+    author: Mapped[str] = mapped_column(String(10), default="ai")  # "ai" or "player"
+    branch_id: Mapped[int | None] = mapped_column(
+        ForeignKey("branches.id", ondelete="CASCADE"), nullable=True
+    )
+    depth: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # The first depth the pass read for this version. NULL on a player version,
+    # which reads no story.
+    source_start: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    # Packed float32, as on `Memory`, and deferred for the same reason.
+    embedding_blob: Mapped[bytes | None] = mapped_column(
+        LargeBinary, nullable=True, deferred=True
+    )
+    embedded: Mapped[bool] = mapped_column(Boolean, default=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    __table_args__ = (
+        Index("ix_notebook_versions_adventure_branch_depth",
+              "adventure_id", "branch_id", "depth"),
     )
 
 

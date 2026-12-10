@@ -92,6 +92,10 @@ def update_settings(
         db.query(models.Memory).filter(models.Memory.adventure_id.in_(owned)).update(
             {"embedding_blob": None, "embedded": False}, synchronize_session=False
         )
+        # Advanced memory's notebook versions rank against the same model.
+        db.query(models.NotebookVersion).filter(
+            models.NotebookVersion.adventure_id.in_(owned)
+        ).update({"embedding_blob": None, "embedded": False}, synchronize_session=False)
         # No cache invalidation needed, and deliberately none added: clearing
         # `embedded` drops these rows out of the catalogue query, so retrieval
         # stops asking for them, and by the time _embed_pending puts one back

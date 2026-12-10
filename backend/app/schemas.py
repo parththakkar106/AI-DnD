@@ -26,6 +26,8 @@ ICON_MAX = 16           # One emoji or glyph. VARCHAR(16).
 BRANCH_NAME_MAX = 80    # What a player called one line of the story. VARCHAR(80).
 PERSONA_NAME_MAX = 80   # The protagonist's name. VARCHAR(80).
 PERSONA_PRONOUNS_MAX = 40   # "they/them" and the like. VARCHAR(40).
+TOPIC_NAME_MAX = 80     # A notebook topic's name. VARCHAR(80).
+TOPIC_KEYS_MAX = 400    # A notebook topic's aliases. VARCHAR(400).
 
 Name = Annotated[str, Field(max_length=NAME_MAX)]
 Tags = Annotated[str, Field(max_length=TAGS_MAX)]
@@ -161,6 +163,7 @@ class AdventureUpdate(BaseModel):
     story_summary: Prose | None = None
     auto_summarize: bool | None = None
     memory_bank_enabled: bool | None = None
+    advanced_memory: bool | None = None
     persona_name: PersonaName | None = None
     persona_pronouns: PersonaPronouns | None = None
     persona_desc: Prose | None = None
@@ -313,6 +316,7 @@ class AdventureOut(ORMModel):
     story_summary: str
     auto_summarize: bool
     memory_bank_enabled: bool
+    advanced_memory: bool
     persona_name: str
     persona_pronouns: str
     persona_desc: str
@@ -360,6 +364,88 @@ class MemoryUpdate(BaseModel):
     text: Annotated[str, Field(max_length=MEMORY_TEXT_MAX)] | None = None
     pinned: bool | None = None
     forgotten: bool | None = None
+
+
+# ---------- Advanced memory, the notebook (Phase 21) ----------
+
+# A topic name cannot contain a colon or a comma. The model's reply line
+# `ADD <topic name>: <text>` ends the name at the first colon, and the pass
+# joins the name to the comma-separated keys when it matches a block.
+TopicName = Annotated[
+    str, Field(min_length=1, max_length=TOPIC_NAME_MAX, pattern=r"^[^:,]*[^:,\s][^:,]*$")
+]
+TopicKeys = Annotated[str, Field(max_length=TOPIC_KEYS_MAX)]
+EntryText = Annotated[str, Field(max_length=MEMORY_TEXT_MAX)]
+
+
+class NotebookTopicCreate(BaseModel):
+    name: TopicName
+    keys: TopicKeys = ""
+
+
+class NotebookTopicUpdate(BaseModel):
+    name: TopicName | None = None
+    keys: TopicKeys | None = None
+
+
+class NotebookEntryCreate(BaseModel):
+    text: EntryText
+
+
+class NotebookEntryUpdate(BaseModel):
+    text: EntryText | None = None
+    pinned: bool | None = None
+
+
+class NotebookEntryOut(BaseModel):
+    """One entry as it reads at the head: its current version's text."""
+
+    id: int
+    text: str
+    pinned: bool
+    author: str
+    # The depth of the current version, which the panel shows as a turn.
+    depth: int | None
+    # How many versions of this entry lie on the path, tombstones included.
+    history_count: int
+
+
+class NotebookTopicOut(ORMModel):
+    id: int
+    name: str
+    keys: str
+    is_misc: bool
+    entries: list[NotebookEntryOut] = []
+
+
+class NotebookChange(BaseModel):
+    entry_id: int
+    topic_id: int
+    topic: str
+    kind: str  # "added" or "updated"
+
+
+class NotebookChangeGroup(BaseModel):
+    """The AI's notebook changes attached to one node, for the feed notice."""
+
+    depth: int
+    changes: list[NotebookChange] = []
+
+
+class NotebookOut(BaseModel):
+    topics: list[NotebookTopicOut] = []
+    cursor_depth: int
+    head_depth: int
+    recent_changes: list[NotebookChangeGroup] = []
+
+
+class NotebookVersionOut(ORMModel):
+    id: int
+    text: str
+    deleted: bool
+    author: str
+    depth: int | None
+    created_at: datetime
 
 
 class AdventureListItem(ORMModel):

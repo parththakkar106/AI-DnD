@@ -10,8 +10,8 @@ from sqlalchemy.orm import Session
 from sqlalchemy.orm.attributes import set_committed_value
 
 from ... import (
-    analytics, attempts, images, limits, memorybank, models, schemas, summaries,
-    tree, worldstate,
+    analytics, attempts, images, limits, memorybank, models, notebook, schemas,
+    summaries, tree, worldstate,
 )
 from ...database import get_db
 
@@ -341,6 +341,10 @@ def update_adventure(
         summaries.set_text(db, adventure, fields.pop("story_summary"))
     for field, value in fields.items():
         setattr(adventure, field, value)
+    # Every adventure with Advanced memory has a `Misc` topic. Turning the
+    # toggle off leaves the notebook and its cursor as they are.
+    if fields.get("advanced_memory"):
+        notebook.misc_topic(db, adventure)
     db.commit()
     return adventure
 
