@@ -489,6 +489,8 @@ async def retrieve_memories(
     `query` is the turn's shared record of the query vector. See
     `query_vector`. Pass the same dict to `notebook.retrieve`, so the turn
     embeds the recent story once.
+
+    With Advanced memory on, only pinned memories are returned.
     """
     if not adventure.memory_bank_enabled:
         return None
@@ -517,6 +519,11 @@ async def retrieve_memories(
             models.Memory.embedded.is_(True),
         )
     ).all()
+    # With Advanced memory on, the notebook holds the story's current facts,
+    # so only pinned memories go into the prompt. The pass still writes
+    # memories, so turning Advanced memory off needs no rebuild.
+    if adventure.advanced_memory:
+        catalogue = [row for row in catalogue if row[1]]
     if not catalogue:
         return {"used": [], "error": None}
 

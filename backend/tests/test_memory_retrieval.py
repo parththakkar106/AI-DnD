@@ -148,6 +148,16 @@ def test_pinned_memories_are_always_used(db, adventure, settings, bank):
     assert used[0]["pinned"] is True
 
 
+def test_advanced_memory_keeps_only_pinned_memories(db, adventure, settings, bank):
+    """The notebook covers the story's facts, so only pins stay in the prompt."""
+    adventure.advanced_memory = True
+    bank["z"].pinned = True
+    db.commit()
+
+    used = retrieve(adventure, settings, StubEmbedder((1.0, 0.0, 0.0)))["used"]
+    assert [m["id"] for m in used] == [bank["z"].id]
+
+
 def test_forgotten_and_unembedded_memories_are_not_candidates(db, adventure, settings):
     live = add_memory(db, adventure, "live", (1.0, 0.0, 0.0))
     add_memory(db, adventure, "evicted", (1.0, 0.0, 0.0), forgotten=True)
