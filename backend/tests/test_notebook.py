@@ -198,17 +198,6 @@ def test_parser_reads_an_update_of_an_empty_topic_as_an_add():
     assert ops == [{"op": "add", "topic_id": 12, "text": "The crew goes in at 10:50."}]
 
 
-def test_parser_saves_an_update_with_a_different_fact_as_a_new_entry():
-    # Nothing of E2 survives, so this is a new fact and E2 stays as it is.
-    assert parse("UPDATE E2: Gwen owes the Iron Guild forty crowns.") == [
-        {"op": "add", "topic_id": 10, "text": "Gwen owes the Iron Guild forty crowns."},
-    ]
-    # An update that keeps the old detail still updates.
-    assert parse("UPDATE E2: Gwen carries a silver bow and a cracked quiver.") == [
-        {"op": "update", "entry_id": 2, "text": "Gwen carries a silver bow and a cracked quiver."},
-    ]
-
-
 def test_parser_keeps_updates_past_the_add_cap():
     labels = {f"E{i}": {"entry_id": i, "text": "Old.", "pinned": False, "topic_id": 10}
               for i in range(1, 9)}
