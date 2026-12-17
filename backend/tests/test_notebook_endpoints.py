@@ -132,6 +132,21 @@ def test_moving_an_entry_moves_its_whole_history(client):
     assert by_name == {"Gwen": [entry_id], "Misc": []}
 
 
+def test_entries_are_listed_last_updated_first(client):
+    gwen = client.post(f"{client.base}/notebook/topics", json={"name": "Gwen"}).json()["id"]
+    bow = add_entry(client, gwen, "Gwen carries a bow.")
+    debt = add_entry(client, gwen, "Gwen owes the guild money.")
+    injury = add_entry(client, gwen, "Gwen hurt her arm.")
+    # Each entry was last updated at another turn, and not in creation order.
+    with SessionLocal() as db:
+        adventure = db.get(models.Adventure, int(client.base.rsplit("/", 1)[1]))
+        adventure.head_depth = 5
+        for entry_id, depth in ((bow, 5), (debt, 1), (injury, 3)):
+            db.query(models.NotebookVersion).filter_by(entry_id=entry_id).update({"depth": depth})
+        db.commit()
+    assert [e["id"] for e in topics(client)[0]["entries"]] == [bow, injury, debt]
+
+
 def test_purge_deletes_every_entry_and_keeps_the_topics(client, monkeypatch):
     client.patch(client.base, json={"advanced_memory": True})
     gwen = client.post(f"{client.base}/notebook/topics", json={"name": "Gwen"}).json()["id"]
