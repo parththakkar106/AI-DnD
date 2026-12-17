@@ -77,7 +77,8 @@ def read_notebook(
     counts = Counter(r.entry_id for r in rows)
 
     entries: dict[int, list[dict]] = {}
-    for row in sorted(live, key=lambda r: r.entry_id):
+    # Last updated first, by the rule `newest_per_entry` uses for the newest version.
+    for row in sorted(live, key=lambda r: (r.depth, r.id), reverse=True):
         entries.setdefault(row.topic_id, []).append({
             "id": row.entry_id, "text": texts.get(row.id, ""), "pinned": row.pinned,
             "author": row.author, "depth": row.depth,
