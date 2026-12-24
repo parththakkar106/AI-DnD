@@ -78,12 +78,12 @@ export const api = {
   // Analytics. The beacon is deliberately not a `request()`: it must never
   // retry, never bootstrap a session, and never surface an error — a counter
   // that can interrupt the app it is counting is worse than no counter.
-  trackPageview: (path, { referrer = '', first = false } = {}) => {
+  trackPageview: (path, { referrer = '', ref = '', first = false } = {}) => {
     try {
       fetch('/api/analytics/collect', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ path, referrer, first }),
+        body: JSON.stringify({ path, referrer, ref, first }),
         keepalive: true,
       }).catch(() => {})
     } catch { /* no beacon, no problem */ }

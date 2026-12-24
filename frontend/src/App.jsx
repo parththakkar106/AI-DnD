@@ -24,10 +24,16 @@ export default function App() {
     api.getMe().then(setMe).catch(() => {})
   }, [])
 
+  // Link tags (?ref=reddit-dnd, utm_source=...) are read by the pageview
+  // effect below on the first view, then dropped like ?from=render so a link
+  // someone copies from the address bar does not credit the same source again.
   useEffect(() => {
     const params = new URLSearchParams(location.search)
-    if (params.get('from') !== 'render') return
-    params.delete('from')
+    const tags = ['ref', ...[...params.keys()].filter((k) => k.startsWith('utm_'))]
+    const strip = tags.filter((k) => params.has(k))
+    if (params.get('from') === 'render') strip.push('from')
+    if (strip.length === 0) return
+    strip.forEach((k) => params.delete(k))
     const query = params.toString()
     navigate({ pathname: location.pathname, search: query ? `?${query}` : '' }, { replace: true })
   }, [location.search, location.pathname, navigate])
@@ -41,8 +47,10 @@ export default function App() {
     lastPath.current = location.pathname
     // document.referrer survives client-side navigation, so it is only honest
     // on the first view — after that this was our own page, not a referral.
+    const params = new URLSearchParams(location.search)
     api.trackPageview(location.pathname, {
       referrer: first ? document.referrer : '',
+      ref: first ? (params.get('ref') || params.get('utm_source') || '') : '',
       first,
     })
   }, [location.pathname])

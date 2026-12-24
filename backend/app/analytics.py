@@ -65,6 +65,7 @@ M_PAGE = "pageview"
 M_EVENT = "event"
 M_REFERRER = "referrer"
 M_REFERRER_URL = "referrer_url"  # Host and path of the sending page, when sent.
+M_REF = "ref"                # The ?ref= or utm_source tag on the landing link.
 M_DEVICE = "device"
 M_COUNTRY = "country"
 M_SCENARIO = "scenario"      # Which seeded or public scenario was played.
@@ -97,7 +98,7 @@ UNKNOWN = "(unknown)"
 # ---------- Bounds ----------
 # These bounds exist so that a hostile visitor can add rows to these tables no
 # faster than an honest one. The only labels a client can influence are the
-# referrer host and the referrer page, and together these caps mean the worst it
+# referrer host, the referrer page and the link tag, and together these caps mean the worst it
 # can do is fill one day's list for each and then be folded into "(other)".
 
 MAX_LABEL_LEN = 80
@@ -115,6 +116,8 @@ RETENTION_DAYS = int(os.environ.get("AIDND_ANALYTICS_RETENTION_DAYS", "400") or 
 _HOST_OK = re.compile(r"^[a-z0-9.-]+$")
 _COUNTRY_OK = re.compile(r"^[A-Z]{2}$")
 _NUMERIC_SEGMENT = re.compile(r"^\d+$")
+_REF_JUNK = re.compile(r"[^a-z0-9._-]+")
+MAX_REF_LEN = 40
 _PATH_OK = re.compile(r"^[A-Za-z0-9/._~%!$&'()*+,;=:@-]*$")
 # A Reddit post is identified by its subreddit and id. The title slug after the
 # id is optional and long, so it is dropped to keep the label inside
@@ -310,6 +313,17 @@ def referrer_url(referrer: str, own_host: str = "") -> str:
     if len(label) > MAX_LABEL_LEN:
         label = label[: MAX_LABEL_LEN - 1] + "…"
     return label
+
+
+def normalize_ref(ref: str) -> str:
+    """Returns a link tag such as "reddit-dnd", or "" when there is none.
+
+    Tags are typed by whoever posts the link, so they are folded to one
+    spelling: lowercase, with any run of other characters turned into "-".
+    "Reddit DnD" and "reddit-dnd" are then one row.
+    """
+    tag = _REF_JUNK.sub("-", (ref or "").strip().lower()).strip("-._")
+    return tag[:MAX_REF_LEN].rstrip("-._")
 
 
 def api_route_label(scope: dict, status: int) -> str:
@@ -707,6 +721,7 @@ def summary(db: Session, days: int = 30) -> dict:
         "pages": _top(by_metric.get(M_PAGE, [])),
         "referrers": _top(by_metric.get(M_REFERRER, [])),
         "referrer_urls": _top(by_metric.get(M_REFERRER_URL, [])),
+        "refs": _top(by_metric.get(M_REF, [])),
         "countries": _top(by_metric.get(M_COUNTRY, [])),
         "devices": by_metric.get(M_DEVICE, []),
         "scenarios": _top(by_metric.get(M_SCENARIO, [])),

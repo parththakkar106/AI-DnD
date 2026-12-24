@@ -214,6 +214,18 @@ def test_referrer_url(referrer, expected):
     assert analytics.referrer_url(referrer, "ai-dnd.example") == expected
 
 
+@pytest.mark.parametrize("ref, expected", [
+    ("", ""),
+    ("reddit-dnd", "reddit-dnd"),
+    ("Reddit DnD", "reddit-dnd"),
+    ("  r/solorpgs!! ", "r-solorpgs"),
+    ("<script>", "script"),
+    ("x" * 100, "x" * analytics.MAX_REF_LEN),
+])
+def test_ref_normalization(ref, expected):
+    assert analytics.normalize_ref(ref) == expected
+
+
 def test_referrer_url_is_capped_to_the_label_column():
     label = analytics.referrer_url("https://example.com/" + "a" * 200)
     assert len(label) == analytics.MAX_LABEL_LEN and label.endswith("…")
@@ -396,6 +408,16 @@ def test_collect_records_a_pageview_and_the_visit(client):
     assert body["pages"][0] == {"label": "/play/:id", "hits": 1}
     assert body["referrers"][0]["label"] == "news.ycombinator.com"
     assert body["totals"]["visitors"] == 1
+
+
+def test_collect_records_the_link_tag_on_the_first_view_only(client):
+    client.post("/api/analytics/collect", json={"path": "/", "first": True,
+                                                "ref": "Reddit-DnD"})
+    client.post("/api/analytics/collect", json={"path": "/scenarios", "first": False,
+                                                "ref": "reddit-dnd"})
+    client.current["id"] = client.ids["owner"]
+    body = read_summary(client).json()
+    assert body["refs"] == [{"label": "reddit-dnd", "hits": 1}]
 
 
 def test_collect_records_the_referring_page_and_groups_reddit(client):

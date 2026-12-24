@@ -816,6 +816,12 @@ export default function Analytics() {
               note="when the sender passes a path"
               empty="No page paths yet — most sites send only their domain."
             />
+            <TopList
+              title="Tagged links"
+              rows={data.refs ?? []}
+              note="?ref= or utm_source"
+              empty="No tagged links yet — post links with ?ref=<where> to see them here."
+            />
             <TopList title="Scenarios started" rows={data.scenarios}
               note="shared scenarios only" empty="No adventures started yet." />
             <TopList title="Countries" rows={data.countries} labelOf={countryLabel} />
