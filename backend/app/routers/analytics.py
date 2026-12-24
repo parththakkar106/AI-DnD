@@ -50,6 +50,7 @@ class Pageview(BaseModel):
 
     path: str = Field("", max_length=300)
     referrer: str = Field("", max_length=500)
+    ref: str = Field("", max_length=100)  # ?ref= or utm_source on the landing URL
     first: bool = False
 
 
@@ -93,6 +94,14 @@ def collect(
         )
         if referrer:  # "" means same-origin, which is not a referral
             analytics.record(analytics.M_REFERRER, referrer)
+            url = analytics.referrer_url(
+                payload.referrer, request.url.hostname or ""
+            )
+            if url:  # "" when the sender passed only its origin
+                analytics.record(analytics.M_REFERRER_URL, url)
+        ref = analytics.normalize_ref(payload.ref)
+        if ref:
+            analytics.record(analytics.M_REF, ref)
         analytics.record(
             analytics.M_DEVICE,
             analytics.device_of(request.headers.get("user-agent", "")),

@@ -64,6 +64,8 @@ logger = logging.getLogger(__name__)
 M_PAGE = "pageview"
 M_EVENT = "event"
 M_REFERRER = "referrer"
+M_REFERRER_URL = "referrer_url"  # Host and path of the sending page, when sent.
+M_REF = "ref"                # The ?ref= or utm_source tag on the landing link.
 M_DEVICE = "device"
 M_COUNTRY = "country"
 M_SCENARIO = "scenario"      # Which seeded or public scenario was played.
@@ -95,9 +97,9 @@ UNKNOWN = "(unknown)"
 
 # ---------- Bounds ----------
 # These bounds exist so that a hostile visitor can add rows to these tables no
-# faster than an honest one. The only label a client can influence is the
-# referrer, and together these caps mean the worst it can do is fill one day's
-# referrer list and then be folded into "(other)".
+# faster than an honest one. The only labels a client can influence are the
+# referrer host, the referrer page and the link tag, and together these caps mean the worst it
+# can do is fill one day's list for each and then be folded into "(other)".
 
 MAX_LABEL_LEN = 80
 MAX_LABELS_PER_METRIC = 200   # Distinct labels per metric per day, then OTHER.
@@ -114,6 +116,13 @@ RETENTION_DAYS = int(os.environ.get("AIDND_ANALYTICS_RETENTION_DAYS", "400") or 
 _HOST_OK = re.compile(r"^[a-z0-9.-]+$")
 _COUNTRY_OK = re.compile(r"^[A-Z]{2}$")
 _NUMERIC_SEGMENT = re.compile(r"^\d+$")
+_REF_JUNK = re.compile(r"[^a-z0-9._-]+")
+MAX_REF_LEN = 40
+_PATH_OK = re.compile(r"^[A-Za-z0-9/._~%!$&'()*+,;=:@-]*$")
+# A Reddit post is identified by its subreddit and id. The title slug after the
+# id is optional and long, so it is dropped to keep the label inside
+# MAX_LABEL_LEN and to merge links to the same post with different slugs.
+_REDDIT_POST = re.compile(r"^(/r/[^/]+/comments/[^/]+)", re.IGNORECASE)
 
 # SPA routes, in the form the dashboard shows them. Any other path a client
 # reports becomes OTHER, so the page list cannot be filled with junk and cannot
@@ -235,6 +244,32 @@ def normalize_route(path: str) -> str:
     return route if route in KNOWN_ROUTES else OTHER
 
 
+def _group_host(host: str) -> str:
+    """Folds the many hosts of one sender into one label.
+
+    Reddit sends visitors from www., old., new., np., out. and the mobile site,
+    plus redd.it short links. They are one source, so they are one row.
+    """
+    if host == "reddit.com" or host.endswith(".reddit.com"):
+        return "reddit.com"
+    if host == "redd.it" or host.endswith(".redd.it"):
+        return "reddit.com"
+    return host
+
+
+def _referrer_host(referrer: str, own_host: str) -> str | None:
+    """Returns the grouped sending host, "" for this app's own host, or None
+    when the referrer is unusable."""
+    host = (urlsplit(referrer).hostname or "").lower().lstrip(".")
+    if not host or not _HOST_OK.match(host) or len(host) > MAX_LABEL_LEN:
+        return None
+    if host == (own_host or "").lower() or host in ("localhost", "127.0.0.1"):
+        return ""
+    if host.startswith("www."):
+        host = host[4:]
+    return _group_host(host)
+
+
 def normalize_referrer(referrer: str, own_host: str = "") -> str:
     """Returns the sending site as a bare host.
 
@@ -243,12 +278,52 @@ def normalize_referrer(referrer: str, own_host: str = "") -> str:
     """
     if not referrer:
         return NONE_LABEL
-    host = (urlsplit(referrer).hostname or "").lower().lstrip(".")
-    if not host or not _HOST_OK.match(host) or len(host) > MAX_LABEL_LEN:
-        return OTHER
-    if host == (own_host or "").lower() or host in ("localhost", "127.0.0.1"):
+    host = _referrer_host(referrer, own_host)
+    return OTHER if host is None else host
+
+
+def referrer_url(referrer: str, own_host: str = "") -> str:
+    """Returns the sending page as "host/path", or "" when there is none.
+
+    The query string and fragment are dropped: they are where tokens, session
+    ids and search terms live, and none of them say where a link was posted.
+    A referrer that carries no path returns "", because browsers by default send
+    only the origin across sites, and that is already the host counter. Reddit
+    post links are cut to /r/<sub>/comments/<id>.
+    """
+    if not referrer:
         return ""
-    return host[4:] if host.startswith("www.") else host
+    try:
+        parts = urlsplit(referrer)
+    except ValueError:
+        return ""
+    if parts.scheme not in ("http", "https"):
+        return ""
+    host = _referrer_host(referrer, own_host)
+    if not host:  # None (unusable) or "" (our own page)
+        return ""
+    path = parts.path.rstrip("/")
+    if not path or not _PATH_OK.match(path):
+        return ""
+    if host == "reddit.com":
+        post = _REDDIT_POST.match(path)
+        if post:
+            path = post.group(1)
+    label = host + path
+    if len(label) > MAX_LABEL_LEN:
+        label = label[: MAX_LABEL_LEN - 1] + "…"
+    return label
+
+
+def normalize_ref(ref: str) -> str:
+    """Returns a link tag such as "reddit-dnd", or "" when there is none.
+
+    Tags are typed by whoever posts the link, so they are folded to one
+    spelling: lowercase, with any run of other characters turned into "-".
+    "Reddit DnD" and "reddit-dnd" are then one row.
+    """
+    tag = _REF_JUNK.sub("-", (ref or "").strip().lower()).strip("-._")
+    return tag[:MAX_REF_LEN].rstrip("-._")
 
 
 def api_route_label(scope: dict, status: int) -> str:
@@ -645,6 +720,8 @@ def summary(db: Session, days: int = 30) -> dict:
         ],
         "pages": _top(by_metric.get(M_PAGE, [])),
         "referrers": _top(by_metric.get(M_REFERRER, [])),
+        "referrer_urls": _top(by_metric.get(M_REFERRER_URL, [])),
+        "refs": _top(by_metric.get(M_REF, [])),
         "countries": _top(by_metric.get(M_COUNTRY, [])),
         "devices": by_metric.get(M_DEVICE, []),
         "scenarios": _top(by_metric.get(M_SCENARIO, [])),
