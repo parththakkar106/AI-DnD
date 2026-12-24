@@ -186,6 +186,39 @@ def test_referrer_normalization(referrer, expected):
     assert analytics.normalize_referrer(referrer, "ai-dnd.example") == expected
 
 
+@pytest.mark.parametrize("referrer", [
+    "https://www.reddit.com/",
+    "https://old.reddit.com/r/DnD/",
+    "https://out.reddit.com/t3_abc",
+    "https://np.reddit.com/",
+    "https://i.redd.it/x.png",
+])
+def test_reddit_hosts_are_one_referrer(referrer):
+    assert analytics.normalize_referrer(referrer, "ai-dnd.example") == "reddit.com"
+
+
+@pytest.mark.parametrize("referrer, expected", [
+    ("", ""),
+    ("https://www.reddit.com/", ""),                       # origin only: host counter covers it
+    ("https://old.reddit.com/r/DnD/comments/1abc2d/my_ai_dm_site/?utm=x#c",
+     "reddit.com/r/DnD/comments/1abc2d"),                  # slug, query, fragment dropped
+    ("https://www.reddit.com/r/solorpgs/comments/1abc2d",
+     "reddit.com/r/solorpgs/comments/1abc2d"),
+    ("https://news.ycombinator.com/item?id=1", "news.ycombinator.com/item"),
+    ("https://blog.example.com/posts/ai-dm/", "blog.example.com/posts/ai-dm"),
+    ("https://ai-dnd.example/scenarios", ""),              # our own host
+    ("javascript:alert(1)", ""),
+    ("https://example.com/a b", ""),                       # junk path
+])
+def test_referrer_url(referrer, expected):
+    assert analytics.referrer_url(referrer, "ai-dnd.example") == expected
+
+
+def test_referrer_url_is_capped_to_the_label_column():
+    label = analytics.referrer_url("https://example.com/" + "a" * 200)
+    assert len(label) == analytics.MAX_LABEL_LEN and label.endswith("…")
+
+
 @pytest.mark.parametrize("ua, expected", [
     ("Mozilla/5.0 (iPhone; CPU iPhone OS 17_0) AppleWebKit", "mobile"),
     ("Mozilla/5.0 (iPad; CPU OS 17_0) AppleWebKit", "tablet"),
@@ -363,6 +396,22 @@ def test_collect_records_a_pageview_and_the_visit(client):
     assert body["pages"][0] == {"label": "/play/:id", "hits": 1}
     assert body["referrers"][0]["label"] == "news.ycombinator.com"
     assert body["totals"]["visitors"] == 1
+
+
+def test_collect_records_the_referring_page_and_groups_reddit(client):
+    client.post("/api/analytics/collect", json={
+        "path": "/", "first": True,
+        "referrer": "https://old.reddit.com/r/DnD/comments/1abc2d/some_title/",
+    })
+    client.post("/api/analytics/collect", json={
+        "path": "/", "first": True, "referrer": "https://www.reddit.com/",
+    })
+    client.current["id"] = client.ids["owner"]
+    body = read_summary(client).json()
+    assert body["referrers"] == [{"label": "reddit.com", "hits": 2}]
+    assert body["referrer_urls"] == [
+        {"label": "reddit.com/r/DnD/comments/1abc2d", "hits": 1}
+    ]
 
 
 def test_referrer_and_device_are_recorded_once_per_visit_not_per_view(client):

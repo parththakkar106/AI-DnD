@@ -810,6 +810,12 @@ export default function Analytics() {
               note="per visit"
               empty="No referrals yet — every visit was typed or bookmarked."
             />
+            <TopList
+              title="Referring pages"
+              rows={data.referrer_urls ?? []}
+              note="when the sender passes a path"
+              empty="No page paths yet — most sites send only their domain."
+            />
             <TopList title="Scenarios started" rows={data.scenarios}
               note="shared scenarios only" empty="No adventures started yet." />
             <TopList title="Countries" rows={data.countries} labelOf={countryLabel} />
