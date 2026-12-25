@@ -40,7 +40,7 @@ export default function Scenarios() {
 
   const createScenario = async () => {
     const scenario = await api.createScenario({ title: 'New Scenario' })
-    navigate(`/scenarios/${scenario.id}`)
+    navigate(`/scenarios/${scenario.id}/edit`)
   }
 
   return (

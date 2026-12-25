@@ -97,6 +97,11 @@ class ScenarioCreate(ScenarioBase):
     pass
 
 
+class StoryCardEdit(StoryCardBase):
+    """A card in a scenario save. A card with no `id` is new."""
+    id: int | None = None
+
+
 class ScenarioUpdate(BaseModel):
     title: Name | None = None
     description: Prose | None = None
@@ -109,6 +114,8 @@ class ScenarioUpdate(BaseModel):
     icon: Icon | None = None
     stat_schema: dict | None = None
     script_ids: list[int] | None = None
+    # The full card list. A stored card that the list leaves out is deleted.
+    story_cards: list[StoryCardEdit] | None = None
 
 
 class ScenarioOut(ORMModel, ScenarioBase):

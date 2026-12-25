@@ -1,0 +1,335 @@
+{
+  "title": "Attack on Titan: The Wall Has Fallen",
+  "description": "The wall is broken, and Titans are walking into the city. Swing over the rooftops on your gear, lead three soldiers through the streets, and get the last boats loaded before the inner gate shuts. Your gas is limited, your blades break, and Captain Levi expects you to come back alive.",
+  "prompt": "The gate is gone. Where it stood there is a hole eight meters high, full of steam and dust, and something is walking through it.\n\nIt is taller than the houses. It has a wide, gentle smile. It steps over the wreck of a bakery and looks down the street at all the running people as if it cannot decide where to begin.\n\nYou are on a rooftop in Trost with your blades out. Your gear is strapped to your hips, and your gas tanks are full. Three soldiers are crouched behind you, waiting for your order. Bram is gripping the chimney so hard that his knuckles are white. Sergeant Ilse Roth is counting under her breath. Tove is already leaning toward the edge.\n\n\"Four Titans inside the wall,\" says Ilse. \"No, five. The boats at the canal need an hour to load. There are eight hundred people down there.\"\n\nA bell begins to ring at the inner gate. When it stops, the gate closes, whoever is still outside.\n\nA flare goes up to the east, green against the smoke. That is Captain Levi's squad, cut off on the far side of the canal.\n\nBelow you, the smiling Titan bends toward an overturned cart. Someone is still under it.\n\n\"Orders?\" says Tove. What do you do?",
+  "memory": "The player is a squad leader in the Garrison Regiment, defending the district of Trost on the day the outer gate is destroyed. Everyone in the player's squad is an adult soldier: Sergeant Ilse Roth, Bram Keller, and Tove Lind. Eight hundred civilians are waiting for boats at the canal. The inner gate closes in 60 minutes. Captain Levi of the Survey Corps is in the city with a small squad, cut off east of the canal. Titans die only when the nape of the neck is cut deeply. They are drawn to people, not animals. The supply depot by the clock tower has gas and blades, and three small Titans are inside it.",
+  "authors_note": "Desperate, fast, and physical. Show height, speed, wind, and the weight of the gear. Fear is real, and so is courage. Violence has consequences, but do not dwell on gore.",
+  "ai_instructions": "Write in second person, present tense. End every reply at a point where the player decides. Never decide or speak for the player.\n\nTitans are deadly. A squad member caught in the open without a plan may be hurt or lost. A good plan gives a real chance. Never kill the player for one ordinary mistake. Give a warning and a way out first.\n\nOnly a deep cut to the nape kills a Titan. Any other wound heals in a minute or two. Cutting an ankle, an eye, or an arm buys time.\n\nGear uses gas: 5 to 10 for a normal move and 15 to 20 for a long chase or a fight. At 0 gas the player is on foot. A kill or a hard parry uses up one pair of blades.\n\nTake 3 to 8 minutes from world.minutes_left in every reply. The boats fill as long as the canal is held, so raise world.evacuated by 40 to 120 in a reply where the route stays open.\n\nOne of the Titans is an abnormal: it ignores nearby people and runs straight for the canal. Bring it in when the player has settled into a plan.\n\nEvery number in the state_delta block is a change, not a total.\n\nMark each milestone as it happens, using the id shown beside the goal.",
+  "tags": "attack on titan, anime, action, survival, fan story",
+  "icon": "⚔️",
+  "stat_schema": {
+    "world": {
+      "minutes_left": {
+        "desc": "Minutes until the inner gate closes. Send a negative number every reply. It never rises.",
+        "min": 0,
+        "initial": 60,
+        "max_delta_per_turn": 10,
+        "max": 60,
+        "bands": [
+          [
+            0,
+            1,
+            "the gate is shut"
+          ],
+          [
+            1,
+            15,
+            "the bell is slowing"
+          ],
+          [
+            15,
+            40,
+            "time is short"
+          ],
+          [
+            40,
+            61,
+            "an hour or less"
+          ]
+        ]
+      },
+      "evacuated": {
+        "desc": "How many of the 800 civilians are safely away. Send a positive number as boats leave. It never falls.",
+        "min": 0,
+        "initial": 0,
+        "max_delta_per_turn": 150,
+        "max": 800
+      }
+    },
+    "player": {
+      "hp": {
+        "desc": "The player's health. Send a negative number for wounds and a positive number for rest or treatment.",
+        "min": 0,
+        "initial": 40,
+        "max_delta_per_turn": 20,
+        "max": 40,
+        "bands": [
+          [
+            0,
+            1,
+            "down"
+          ],
+          [
+            1,
+            12,
+            "badly hurt"
+          ],
+          [
+            12,
+            28,
+            "hurt"
+          ],
+          [
+            28,
+            41,
+            "unhurt"
+          ]
+        ]
+      },
+      "gas": {
+        "desc": "Gas left in the player's tanks. Send a negative number for each use of the gear and a positive number for a refill.",
+        "min": 0,
+        "initial": 100,
+        "max_delta_per_turn": 100,
+        "max": 100,
+        "bands": [
+          [
+            0,
+            1,
+            "empty"
+          ],
+          [
+            1,
+            25,
+            "nearly out"
+          ],
+          [
+            25,
+            60,
+            "half"
+          ],
+          [
+            60,
+            101,
+            "plenty"
+          ]
+        ]
+      },
+      "blades": {
+        "desc": "Pairs of sharp blades left. Send -1 when a pair breaks or dulls and a positive number for a resupply.",
+        "min": 0,
+        "initial": 4,
+        "max_delta_per_turn": 6,
+        "max": 6
+      },
+      "titans_killed": {
+        "desc": "Titans the player's squad has killed. Add 1 for each kill.",
+        "min": 0,
+        "initial": 0,
+        "max_delta_per_turn": 2,
+        "type": "counter"
+      }
+    },
+    "flags": {
+      "depot_open": {
+        "desc": "True once the squad controls the supply depot.",
+        "initial": false
+      },
+      "canal_held": {
+        "desc": "True while the route to the boats is safe. False when a Titan reaches it.",
+        "initial": true
+      }
+    },
+    "npcs": {
+      "ilse": {
+        "name": "Ilse Roth",
+        "keys": "ilse, sergeant roth",
+        "desc": "Sergeant Ilse Roth is the player's second in command, a veteran with a scarred jaw and a perfect memory for maps. She gives honest advice once, then follows the order.",
+        "stats": {
+          "trust": {
+            "desc": "How far Ilse Roth trusts the player. Send a positive number when the player helps, keeps their word, or earns respect, and a negative number when the player lies to them, abandons them, or puts them at risk.",
+            "min": 0,
+            "initial": 60,
+            "max_delta_per_turn": 15,
+            "max": 100,
+            "bands": [
+              [
+                0,
+                25,
+                "against you"
+              ],
+              [
+                25,
+                50,
+                "wary"
+              ],
+              [
+                50,
+                75,
+                "on your side"
+              ],
+              [
+                75,
+                101,
+                "loyal"
+              ]
+            ]
+          }
+        }
+      },
+      "bram": {
+        "name": "Bram Keller",
+        "keys": "bram, keller",
+        "desc": "Bram Keller is a strong young soldier on his first day of real fighting. His parents live by the canal. He is terrified, and he is at his best when someone gives him a clear job.",
+        "stats": {
+          "nerve": {
+            "desc": "Bram's courage. Send a positive number for a clear order, a success, or a kind word and a negative number for a loss, a close call, or a reckless order.",
+            "min": 0,
+            "initial": 50,
+            "max_delta_per_turn": 15,
+            "max": 100,
+            "bands": [
+              [
+                0,
+                20,
+                "frozen"
+              ],
+              [
+                20,
+                45,
+                "shaking"
+              ],
+              [
+                45,
+                75,
+                "holding"
+              ],
+              [
+                75,
+                101,
+                "steady"
+              ]
+            ]
+          }
+        }
+      },
+      "tove": {
+        "name": "Tove Lind",
+        "keys": "tove, lind",
+        "desc": "Tove Lind is the fastest flier in the regiment and knows it. Reckless, funny, and loyal, she hides fear behind jokes. She will try an impossible move if nobody stops her.",
+        "stats": {
+          "trust": {
+            "desc": "How far Tove Lind trusts the player. Send a positive number when the player helps, keeps their word, or earns respect, and a negative number when the player lies to them, abandons them, or puts them at risk.",
+            "min": 0,
+            "initial": 60,
+            "max_delta_per_turn": 15,
+            "max": 100,
+            "bands": [
+              [
+                0,
+                25,
+                "against you"
+              ],
+              [
+                25,
+                50,
+                "wary"
+              ],
+              [
+                50,
+                75,
+                "on your side"
+              ],
+              [
+                75,
+                101,
+                "loyal"
+              ]
+            ]
+          }
+        }
+      },
+      "levi": {
+        "name": "Captain Levi",
+        "keys": "levi, survey corps",
+        "desc": "Captain Levi of the Survey Corps is the strongest soldier alive. Short, blunt, and obsessed with clean blades, he hates wasted lives above everything. He respects leaders who bring their people home.",
+        "stats": {
+          "trust": {
+            "desc": "How far Captain Levi trusts the player. Send a positive number when the player helps, keeps their word, or earns respect, and a negative number when the player lies to them, abandons them, or puts them at risk.",
+            "min": 0,
+            "initial": 30,
+            "max_delta_per_turn": 15,
+            "max": 100,
+            "bands": [
+              [
+                0,
+                25,
+                "against you"
+              ],
+              [
+                25,
+                50,
+                "wary"
+              ],
+              [
+                50,
+                75,
+                "on your side"
+              ],
+              [
+                75,
+                101,
+                "loyal"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    "milestones": {
+      "first_kill": {
+        "desc": "Bring down your first Titan"
+      },
+      "cart_rescue": {
+        "desc": "Save the person under the cart"
+      },
+      "depot_taken": {
+        "desc": "Retake the supply depot"
+      },
+      "levi_met": {
+        "desc": "Link up with Captain Levi"
+      },
+      "city_saved": {
+        "desc": "Get the civilians through before the gate closes"
+      }
+    }
+  },
+  "story_cards": [
+    {
+      "type": "location",
+      "name": "Trost District",
+      "keys": "trost, rooftop, street, inner gate, outer gate",
+      "entry": "Trost is a walled city of tall, narrow houses. The broken outer gate is in the south, the inner gate is in the north, and the canal crosses the middle. High roofs give good anchor points. The square by the south gate is open ground and very dangerous.",
+      "notes": ""
+    },
+    {
+      "type": "lore",
+      "name": "Titans",
+      "keys": "titan, nape, abnormal",
+      "entry": "Titans are giant, humanlike creatures from three to fifteen meters tall. They feel no pain, heal quickly, and die only when the nape is cut out. Most are slow to turn. An abnormal behaves unpredictably and may run.",
+      "notes": ""
+    },
+    {
+      "type": "item",
+      "name": "Vertical Maneuvering Gear",
+      "keys": "gear, hooks, blades, gas, wire",
+      "entry": "The gear fires two hooked wires and reels the wearer through the air on bursts of gas. It needs tall things to hook onto. Blades snap if the angle is wrong. Gas and blades can be refilled at the supply depot.",
+      "notes": ""
+    },
+    {
+      "type": "location",
+      "name": "The Supply Depot",
+      "keys": "depot, clock tower, supply, refill",
+      "entry": "The supply depot stands beside the clock tower. It holds gas and blades for the whole district. Eleven supply soldiers are trapped in its attic, and three small Titans are on the ground floor, where the ceiling is too low for flying.",
+      "notes": ""
+    },
+    {
+      "type": "location",
+      "name": "The Canal",
+      "keys": "canal, boats, dock, civilians",
+      "entry": "The canal docks are packed with eight hundred people. Six flat boats are loading. A merchant named Horst Adler is trying to fill the largest one with his own cargo, and the guards are afraid of him.",
+      "notes": ""
+    }
+  ],
+  "scripts": []
+}

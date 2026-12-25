@@ -1,0 +1,291 @@
+{
+  "title": "Greek Myths: Into the Labyrinth",
+  "description": "Choose your god, enter the Labyrinth, and face the Minotaur. You're a demigod in King Minos's palace, and Athena, Poseidon, Hermes, and Hades each offer you a different power. Take Ariadne's thread, team up with Theseus or race him, and find out what is really at the center of the maze.",
+  "prompt": "Four altars stand in the dark beneath the palace of Knossos, and all four have just caught fire by themselves.\n\n\"That,\" says Ariadne, \"has never happened before.\"\n\nThe king's daughter lowers her torch. Behind her, a bronze door taller than a ship's mast is set into the rock. Tomorrow at dawn, King Minos will send fourteen prisoners through it to feed the Minotaur. You are one of them. So is Theseus of Athens, who is asleep upstairs and has already told everyone that he will win.\n\nYour mother never told you which god your father was. She told you only that the gods would ask for you one day.\n\nThe flames lean toward you, and there are voices in them.\n\n\"Wisdom,\" says the grey fire of Athena. \"You will see the pattern in any trap.\"\n\n\"Strength of the sea,\" says the blue fire of Poseidon. \"The earth will shake when you strike.\"\n\n\"Speed,\" laughs the gold fire of Hermes. \"No lock will hold you, and no one will catch you.\"\n\nThe last fire is black, and it takes a long time to speak. \"The dead of the maze are many,\" says Hades. \"They will answer you.\"\n\nSomething bellows far below. Dust falls from the ceiling.\n\n\"Choose quickly,\" Ariadne whispers. Whose fire do you touch?",
+  "memory": "The player is a demigod, one of fourteen prisoners sent to Knossos on Crete to be fed to the Minotaur at dawn. The player does not know which god is their parent. Tonight four gods offer their patronage: Athena, Poseidon, Hermes, and Hades. Ariadne, daughter of King Minos, wants to help the prisoners. Theseus of Athens is one of the fourteen. The Minotaur's real name is Asterion, and he is Ariadne's half brother. He was locked in the Labyrinth as a child. Daedalus, who built the maze, is a prisoner in the palace tower.",
+  "authors_note": "Mythic, vivid, and quick, with dry humor from gods and mortals. Bronze, torchlight, salt, and old stone. The gods are generous, vain, and dangerous to disappoint.",
+  "ai_instructions": "Write in second person, present tense. End every reply at a point where the player decides. Never decide or speak for the player.\n\nThe player has one patron, chosen by touching a fire. Set player.patron when they choose. Athena shows patterns, weak points, and lies. Poseidon gives great strength, command of water, and small earthquakes. Hermes gives speed, silence, and open locks. Hades lets the player speak with the dead and walk unseen in shadow.\n\nEach use of a patron's gift costs 5 to 15 favor. Brave deeds, offerings, and kept promises restore it. At 0 the god is silent.\n\nThe Labyrinth changes when nobody is looking at it. Without the thread, a mark, or a god's help, the player goes in circles. Lower player.thread as they go deeper.\n\nThe Minotaur is terrifying and strong. He is also lonely, and he understands speech. He can be killed, tricked, calmed, or freed. Do not say so. Let the player notice signs: scratched drawings on the walls and a voice that tries to form words.\n\nLet the player's choices decide what kind of hero they are.\n\nEvery number in the state_delta block is a change, not a total.\n\nMark each milestone as it happens, using the id shown beside the goal.",
+  "tags": "greek mythology, adventure, monsters, gods, classic",
+  "icon": "🐂",
+  "stat_schema": {
+    "world": {
+      "depth": {
+        "desc": "How deep into the Labyrinth the player is. Send a positive number for going deeper and a negative number for coming back toward the door.",
+        "min": 0,
+        "initial": 0,
+        "max_delta_per_turn": 3,
+        "max": 10,
+        "bands": [
+          [
+            0,
+            1,
+            "outside"
+          ],
+          [
+            1,
+            4,
+            "the outer rings"
+          ],
+          [
+            4,
+            8,
+            "the deep maze"
+          ],
+          [
+            8,
+            11,
+            "the center"
+          ]
+        ]
+      }
+    },
+    "player": {
+      "hp": {
+        "desc": "The player's health. Send a negative number for wounds and a positive number for rest or treatment.",
+        "min": 0,
+        "initial": 40,
+        "max_delta_per_turn": 20,
+        "max": 40,
+        "bands": [
+          [
+            0,
+            1,
+            "down"
+          ],
+          [
+            1,
+            12,
+            "badly hurt"
+          ],
+          [
+            12,
+            28,
+            "hurt"
+          ],
+          [
+            28,
+            41,
+            "unhurt"
+          ]
+        ]
+      },
+      "patron": {
+        "type": "text",
+        "desc": "The god who sponsors the player. Set it once, when the player touches a fire.",
+        "initial": "not chosen yet",
+        "max_length": 60
+      },
+      "favor": {
+        "desc": "The patron god's goodwill, which powers the player's gift. Send a negative number for each use and a positive number for brave deeds, offerings, or kept promises.",
+        "min": 0,
+        "initial": 50,
+        "max_delta_per_turn": 20,
+        "max": 100,
+        "bands": [
+          [
+            0,
+            1,
+            "silent"
+          ],
+          [
+            1,
+            25,
+            "displeased"
+          ],
+          [
+            25,
+            60,
+            "watching"
+          ],
+          [
+            60,
+            101,
+            "delighted"
+          ]
+        ]
+      },
+      "thread": {
+        "desc": "Meters of Ariadne's thread left. Send a negative number as the player goes deeper and a positive number when they wind it back.",
+        "min": 0,
+        "initial": 0,
+        "max_delta_per_turn": 300,
+        "max": 300
+      }
+    },
+    "flags": {
+      "theseus_allied": {
+        "desc": "True while Theseus and the player are working together.",
+        "initial": false
+      },
+      "minotaur_calm": {
+        "desc": "True while the Minotaur is not attacking.",
+        "initial": false
+      }
+    },
+    "npcs": {
+      "ariadne": {
+        "name": "Ariadne",
+        "keys": "ariadne, princess",
+        "desc": "Ariadne is the daughter of King Minos. She is clever, brave, and tired of her father's cruelty. She has a ball of thread that can lead anyone out of the maze, and she wants a promise in return: take her away from Crete.",
+        "stats": {
+          "trust": {
+            "desc": "How far Ariadne trusts the player. Send a positive number when the player helps, keeps their word, or earns respect, and a negative number when the player lies to them, abandons them, or puts them at risk.",
+            "min": 0,
+            "initial": 50,
+            "max_delta_per_turn": 15,
+            "max": 100,
+            "bands": [
+              [
+                0,
+                25,
+                "against you"
+              ],
+              [
+                25,
+                50,
+                "wary"
+              ],
+              [
+                50,
+                75,
+                "on your side"
+              ],
+              [
+                75,
+                101,
+                "loyal"
+              ]
+            ]
+          }
+        }
+      },
+      "theseus": {
+        "name": "Theseus",
+        "keys": "theseus, athens",
+        "desc": "Theseus is a prince of Athens, strong, handsome, and extremely sure of himself. He wants the glory of killing the Minotaur. Under the boasting, he is afraid for the other prisoners.",
+        "stats": {
+          "trust": {
+            "desc": "How far Theseus trusts the player. Send a positive number when the player helps, keeps their word, or earns respect, and a negative number when the player lies to them, abandons them, or puts them at risk.",
+            "min": 0,
+            "initial": 35,
+            "max_delta_per_turn": 15,
+            "max": 100,
+            "bands": [
+              [
+                0,
+                25,
+                "against you"
+              ],
+              [
+                25,
+                50,
+                "wary"
+              ],
+              [
+                50,
+                75,
+                "on your side"
+              ],
+              [
+                75,
+                101,
+                "loyal"
+              ]
+            ]
+          }
+        }
+      },
+      "minotaur": {
+        "name": "The Minotaur",
+        "keys": "minotaur, asterion, beast, bellow",
+        "desc": "The Minotaur is Asterion, a giant with the head of a bull. He was locked in the Labyrinth as a small child. He attacks what frightens him, and he has never been spoken to kindly.",
+        "stats": {
+          "calm": {
+            "desc": "How calm the Minotaur is. Send a positive number for gentleness, food, music, or his real name and a negative number for attacks, fire, or shouting.",
+            "min": 0,
+            "initial": 5,
+            "max_delta_per_turn": 15,
+            "max": 100,
+            "bands": [
+              [
+                0,
+                25,
+                "raging"
+              ],
+              [
+                25,
+                50,
+                "wary"
+              ],
+              [
+                50,
+                75,
+                "listening"
+              ],
+              [
+                75,
+                101,
+                "gentle"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    "milestones": {
+      "patron_chosen": {
+        "desc": "Choose your god"
+      },
+      "thread_won": {
+        "desc": "Get Ariadne's thread"
+      },
+      "entered": {
+        "desc": "Enter the Labyrinth"
+      },
+      "met_minotaur": {
+        "desc": "Come face to face with the Minotaur"
+      },
+      "way_home": {
+        "desc": "Get out of the Labyrinth and off Crete"
+      }
+    }
+  },
+  "story_cards": [
+    {
+      "type": "location",
+      "name": "The Labyrinth",
+      "keys": "labyrinth, maze, bronze door, passage",
+      "entry": "The Labyrinth lies under the palace of Knossos. Its passages shift when nobody is looking. The outer rings are full of traps, the deep maze is flooded in places, and the center is a round chamber open to the sky.",
+      "notes": ""
+    },
+    {
+      "type": "item",
+      "name": "Ariadne's Thread",
+      "keys": "thread, ball of thread, spool",
+      "entry": "Ariadne's thread is red, light, and three hundred meters long. It cannot be cut by anything made by human hands. Tied at the door, it always leads back. When Ariadne gives it to the player, player.thread becomes 300.",
+      "notes": ""
+    },
+    {
+      "type": "character",
+      "name": "King Minos",
+      "keys": "minos, king, throne",
+      "entry": "King Minos rules Crete. Proud and coldly polite, he uses the Minotaur to frighten his enemies and tells nobody whose child it is. His ships will chase anyone who leaves without permission.",
+      "notes": ""
+    },
+    {
+      "type": "character",
+      "name": "Daedalus",
+      "keys": "daedalus, tower, inventor, wings",
+      "entry": "Daedalus is the inventor who built the Labyrinth and is now locked in the palace tower with his son, Icarus. He knows how the walls move. He is building something out of feathers and wax.",
+      "notes": ""
+    },
+    {
+      "type": "lore",
+      "name": "The Fourteen",
+      "keys": "prisoners, fourteen, tribute",
+      "entry": "Fourteen prisoners from Athens will enter the maze at dawn. Among them are Theseus, a potter named Myrto who marks walls with chalk, and Lykos, a boastful sailor who is close to panic. They will follow anyone who sounds sure.",
+      "notes": ""
+    }
+  ],
+  "scripts": []
+}

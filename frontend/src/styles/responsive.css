@@ -57,6 +57,9 @@
 
   /* ---------- Global page padding / typography ---------- */
   .page { padding: 18px 14px; }
+  /* The bar stays on screen, so its heading would cover the form. */
+  .editor-bar h1 { display: none; }
+  .editor-actions button { padding: 7px 11px; }
   /* 16px inputs stop iOS Safari auto-zooming when a field is focused. */
   input[type="text"], input[type="email"], input[type="password"], input[type="number"], textarea, select {
     font-size: 16px;

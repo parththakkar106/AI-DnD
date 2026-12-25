@@ -1,9 +1,9 @@
 from fastapi import APIRouter, Body, Depends, HTTPException, Request
 from fastapi.responses import Response
-from sqlalchemy import func, or_
+from sqlalchemy import and_, case, func, or_
 from sqlalchemy.orm import Session
 
-from .. import analytics, auth, images, limits, models, schemas
+from .. import analytics, auth, images, limits, models, schemas, seed
 from ..database import get_db
 
 router = APIRouter(prefix="/api/scenarios", tags=["scenarios"])
@@ -45,10 +45,19 @@ def list_scenarios(
         if user is None
         else or_(models.Scenario.user_id == user.id, models.Scenario.is_public)
     )
+    # Require a NULL owner, so a player's own scenario with the same title keeps
+    # its normal place.
+    featured = case(
+        *(
+            (and_(models.Scenario.user_id.is_(None), models.Scenario.title == title), rank)
+            for rank, title in enumerate(seed.FEATURED_TITLES)
+        ),
+        else_=len(seed.FEATURED_TITLES),
+    )
     return (
         db.query(models.Scenario)
         .filter(visible)
-        .order_by(models.Scenario.updated_at.desc())
+        .order_by(featured, models.Scenario.updated_at.desc())
         .all()
     )
 
@@ -116,6 +125,7 @@ def update_scenario(
     scenario = get_scenario_or_404(scenario_id, db, user, edit=True)
     data = payload.model_dump(exclude_unset=True)
     script_ids = data.pop("script_ids", None)
+    data.pop("story_cards", None)
     for field, value in data.items():
         setattr(scenario, field, value)
     if script_ids is not None:
@@ -127,6 +137,23 @@ def update_scenario(
         if len(scripts) != len(set(script_ids)):
             raise HTTPException(404, "One or more scripts not found")
         scenario.scripts = sorted(scripts, key=lambda s: script_ids.index(s.id))
+    if payload.story_cards is not None:
+        limits.check_bundle_lists(story_cards=payload.story_cards)
+        # Keep the row of an edited card. `StoryCard.source_ref` in a running
+        # adventure points at the scenario card's id.
+        stored = {card.id: card for card in scenario.story_cards}
+        for item in payload.story_cards:
+            fields = item.model_dump(exclude={"id"})
+            if item.id is None:
+                scenario.story_cards.append(models.StoryCard(**fields))
+                continue
+            card = stored.pop(item.id, None)
+            if card is None:
+                raise HTTPException(404, "Story card not found")
+            for field, value in fields.items():
+                setattr(card, field, value)
+        for card in stored.values():
+            scenario.story_cards.remove(card)
     db.commit()
     return scenario
 

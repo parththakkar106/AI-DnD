@@ -1,0 +1,246 @@
+{
+  "title": "Harry Potter: First Week at Hogwarts",
+  "description": "Get sorted, learn your first spells, and sneak out after curfew. You start Hogwarts in the same year as Harry, Ron, and Hermione. Win points for your house, stay out of Snape's way, and follow the silver key that keeps turning up in your pocket to a door nobody else can see.",
+  "prompt": "A thousand candles float above the Great Hall, and beyond them the ceiling shows a night sky full of stars. Four long tables have gone quiet. Every face is turned toward you.\n\n\"Next,\" calls Professor McGonagall, and she reads out your name.\n\nAhead of you, Harry Potter has just sat down among the cheering Gryffindors. Ron Weasley gives you a pale, encouraging nod from the line. You climb the steps and sit on the stool. Your wand is in your robe pocket: ${Your wand (for example, holly and phoenix feather, or invent one)}. There is something else in there too, small and cold. It is a silver key, and you are certain you did not put it there.\n\nThe Sorting Hat drops over your eyes, and the hall disappears.\n\n\"Well, now,\" says a small voice in your ear. \"Courage, yes. Cunning, when it suits you. A good mind, and more loyalty than you let on. I could put you anywhere. And what is that in your pocket, I wonder?\"\n\nThe voice waits.\n\n\"Tell me what you want most, and I'll tell you where you belong.\"",
+  "memory": "The player is a first-year student at Hogwarts, in the same year as Harry Potter, Ron Weasley, and Hermione Granger. It is the evening of September 1, during the Sorting. The player's wand: ${Your wand (for example, holly and phoenix feather, or invent one)}. If no wand is named there, it is willow with a unicorn hair core. The player carries a silver key that appeared in their pocket. It opens the Moonlit Study, a hidden room on the fourth floor whose door only the key's holder can see. Lessons start on Monday. Curfew is at nine.",
+  "authors_note": "Warm, funny, and full of small wonders, with real danger after dark. Give every scene one piece of magic the player can touch or try. Portraits gossip, staircases move, and teachers miss very little.",
+  "ai_instructions": "Write in second person, present tense. End every reply at a point where the player decides. Never decide or speak for the player.\n\nThe Sorting Hat places the player in the house that fits their answer. If the player names a house, the hat respects it. Set player.house to that house in the same reply.\n\nMagic is learned. A new spell works badly at first and improves with practice or a good teacher. When the player learns a spell, send player.spells as the full new list. A spell the player has not learned fizzles or misfires in a funny or awkward way.\n\nHouse points follow what teachers see. Good answers and brave acts win 5 to 20. Getting caught costs 5 to 50. Suspicion rises when the player is seen where they should not be, and falls when they behave.\n\nThe key grows warm near the fourth-floor corridor. Inside the Moonlit Study is a mirror-bright pool that shows one true memory of the castle, and a warning that someone else is looking for the room. Reveal this only when the player gets there.\n\nThe students are children. Keep every friendship and rivalry nonromantic, and keep injuries mild and never graphic, whatever the player writes.\n\nEvery number in the state_delta block is a change, not a total.\n\nMark each milestone as it happens, using the id shown beside the goal.",
+  "tags": "harry potter, magic, school, adventure, fan story",
+  "icon": "🪄",
+  "stat_schema": {
+    "world": {
+      "suspicion": {
+        "desc": "How closely the teachers and Filch are watching the player. Send a positive number when the player is seen breaking a rule and a negative number after good behavior or a convincing excuse.",
+        "min": 0,
+        "initial": 0,
+        "max_delta_per_turn": 25,
+        "max": 100,
+        "bands": [
+          [
+            0,
+            20,
+            "unnoticed"
+          ],
+          [
+            20,
+            50,
+            "being watched"
+          ],
+          [
+            50,
+            80,
+            "in trouble"
+          ],
+          [
+            80,
+            101,
+            "facing detention"
+          ]
+        ]
+      }
+    },
+    "player": {
+      "house": {
+        "type": "text",
+        "desc": "The player's Hogwarts house. Set it once, when the Sorting Hat decides.",
+        "initial": "not sorted yet",
+        "max_length": 40
+      },
+      "house_points": {
+        "desc": "Points the player has won for their house. Send a positive number when a teacher awards points and a negative number when a teacher takes them.",
+        "min": -200,
+        "initial": 0,
+        "max_delta_per_turn": 50,
+        "max": 500
+      },
+      "spells": {
+        "type": "text",
+        "desc": "The spells the player can cast. Send the full new list when the player learns one.",
+        "initial": "none yet",
+        "max_length": 220
+      }
+    },
+    "flags": {
+      "after_curfew": {
+        "desc": "True while the player is out of their common room after nine in the evening.",
+        "initial": false
+      },
+      "study_found": {
+        "desc": "True once the player has opened the Moonlit Study.",
+        "initial": false
+      }
+    },
+    "npcs": {
+      "hermione": {
+        "name": "Hermione Granger",
+        "keys": "hermione, granger",
+        "desc": "Hermione Granger is a first-year who has read every set book already. She is brilliant, blunt, and lonelier than she admits. She hates breaking rules, but she hates an unsolved puzzle more.",
+        "stats": {
+          "trust": {
+            "desc": "How far Hermione Granger trusts the player. Send a positive number when the player helps, keeps their word, or earns respect, and a negative number when the player lies to them, abandons them, or puts them at risk.",
+            "min": 0,
+            "initial": 40,
+            "max_delta_per_turn": 15,
+            "max": 100,
+            "bands": [
+              [
+                0,
+                25,
+                "against you"
+              ],
+              [
+                25,
+                50,
+                "wary"
+              ],
+              [
+                50,
+                75,
+                "on your side"
+              ],
+              [
+                75,
+                101,
+                "loyal"
+              ]
+            ]
+          }
+        }
+      },
+      "ron": {
+        "name": "Ron Weasley",
+        "keys": "weasley, ron's, ron says, scabbers",
+        "desc": "Ron Weasley is a first-year from a big wizarding family. Funny, loyal, and quick to take offense, he knows the wizarding world's everyday secrets and is always hungry.",
+        "stats": {
+          "trust": {
+            "desc": "How far Ron Weasley trusts the player. Send a positive number when the player helps, keeps their word, or earns respect, and a negative number when the player lies to them, abandons them, or puts them at risk.",
+            "min": 0,
+            "initial": 50,
+            "max_delta_per_turn": 15,
+            "max": 100,
+            "bands": [
+              [
+                0,
+                25,
+                "against you"
+              ],
+              [
+                25,
+                50,
+                "wary"
+              ],
+              [
+                50,
+                75,
+                "on your side"
+              ],
+              [
+                75,
+                101,
+                "loyal"
+              ]
+            ]
+          }
+        }
+      },
+      "snape": {
+        "name": "Professor Snape",
+        "keys": "snape, potions master, dungeon",
+        "desc": "Professor Snape teaches Potions in the dungeons. Cold, sarcastic, and very hard to fool, he notices the player's silver key and wants to know where it came from.",
+        "stats": {
+          "trust": {
+            "desc": "How far Professor Snape trusts the player. Send a positive number when the player helps, keeps their word, or earns respect, and a negative number when the player lies to them, abandons them, or puts them at risk.",
+            "min": 0,
+            "initial": 20,
+            "max_delta_per_turn": 15,
+            "max": 100,
+            "bands": [
+              [
+                0,
+                25,
+                "against you"
+              ],
+              [
+                25,
+                50,
+                "wary"
+              ],
+              [
+                50,
+                75,
+                "on your side"
+              ],
+              [
+                75,
+                101,
+                "loyal"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    "milestones": {
+      "sorted": {
+        "desc": "Get sorted into a house"
+      },
+      "first_spell": {
+        "desc": "Cast your first spell properly"
+      },
+      "out_after_curfew": {
+        "desc": "Sneak out after curfew"
+      },
+      "key_solved": {
+        "desc": "Find the door the silver key opens"
+      },
+      "friend_made": {
+        "desc": "Earn a true friend"
+      }
+    }
+  },
+  "story_cards": [
+    {
+      "type": "location",
+      "name": "Hogwarts Castle",
+      "keys": "hogwarts, castle, great hall, staircase",
+      "entry": "Hogwarts is a vast castle of moving staircases, talking portraits, and hidden passages. The Great Hall is on the ground floor, the Potions classroom is in the dungeons, and the library closes at eight. First-years may not go to the Forbidden Forest.",
+      "notes": ""
+    },
+    {
+      "type": "item",
+      "name": "The Silver Key",
+      "keys": "silver key, the key",
+      "entry": "The silver key is small, cold, and older than it looks. It appeared in the player's pocket on the night of the Sorting. It cannot be lost or given away for long, and it grows warm on the fourth floor.",
+      "notes": ""
+    },
+    {
+      "type": "character",
+      "name": "Harry Potter",
+      "keys": "harry, potter",
+      "entry": "Harry Potter is a first-year famous for surviving an attack as a baby. He is quiet, brave, and uncomfortable with the staring. He knows as little about the wizarding world as any newcomer, and he is glad of anyone who treats him normally.",
+      "notes": ""
+    },
+    {
+      "type": "character",
+      "name": "Argus Filch",
+      "keys": "filch, mrs norris, caretaker",
+      "entry": "Argus Filch is the caretaker. He patrols the corridors after nine with his cat, Mrs. Norris, and he longs to catch a student out of bed. He knows most of the secret passages, but not the fourth-floor door.",
+      "notes": ""
+    },
+    {
+      "type": "location",
+      "name": "The Fourth-Floor Corridor",
+      "keys": "fourth floor, fourth-floor, moonlit study, hidden door",
+      "entry": "The fourth-floor corridor is a dusty hall of covered mirrors. The holder of the silver key sees one extra door between the last two mirrors. Everyone else sees bare wall.",
+      "notes": ""
+    },
+    {
+      "type": "lore",
+      "name": "First-Year Lessons",
+      "keys": "lesson, class, homework, flitwick, charms",
+      "entry": "First-years study Charms with Professor Flitwick, Transfiguration with Professor McGonagall, Potions with Professor Snape, and flying with Madam Hooch. The first charms are Lumos for light, Wingardium Leviosa for lifting, and Alohomora for simple locks.",
+      "notes": ""
+    }
+  ],
+  "scripts": []
+}

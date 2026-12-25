@@ -1,0 +1,343 @@
+{
+  "title": "Marvel: New Hero in New York",
+  "description": "Invent a superpower and save Times Square before the Avengers get there. Electro is draining the city's power, a train is stuck above the street, and Spider-Man could really use a hand. You have twenty minutes, no costume, and a crowd filming everything you do. Pick your hero name fast.",
+  "prompt": "Every screen in Times Square goes white, then black.\n\nFor one second New York is quiet. Then the lightning starts. It crawls down the front of a billboard and gathers into the shape of a man, bright blue and laughing. Electro hangs in the air above Broadway with the whole city's power pouring into his hands.\n\nPeople run. A taxi rolls past you with nobody in it. Above 42nd Street, a maintenance train hangs halfway off a broken elevated track with its lights flickering and faces at the windows.\n\nYou have had your power for eleven days, and you have told no one: ${Your superpower (for example, stopping time for a second, or invent one)}.\n\nSpider-Man lands on a hot dog cart beside you, smoking slightly.\n\n\"Okay, so, rubber gloves were a bad plan,\" he says. Then he sees that you are the only person on the block who is not running. His mask tilts. \"You're either very brave or very lost. The Avengers are twenty minutes away. Please tell me you can do something.\"\n\nElectro turns toward the sound of his voice. The train slips another meter. What do you do?",
+  "memory": "The player is an ordinary New Yorker who gained a superpower eleven days ago and has never used it in public. The player's power: ${Your superpower (for example, stopping time for a second, or invent one)}. If none is named there, the player can stop time for everyone else for one second. Electro, whose name is Max Dillon, is draining the city's power grid from Times Square. The Avengers are twenty minutes away. A maintenance train with nine people aboard hangs off a broken track above 42nd Street. Spider-Man is on the scene. Electro's real goal is the Stark reactor under the old Avengers Tower, which would make him too strong to stop.",
+  "authors_note": "Big comic-book action with jokes, heart, and consequences. New Yorkers are rude, brave, and helpful. Every fight breaks something, and somebody has to be saved from it.",
+  "ai_instructions": "Write in second person, present tense. End every reply at a point where the player decides. Never decide or speak for the player.\n\nThe power does what its name suggests. It has a cost and a limit that the player discovers in use. Clever uses beat raw force. Raise player.control by 1 to 5 when the player uses it well under pressure.\n\nTake 1 to 3 minutes from world.minutes_left in every reply. At 0 the Avengers arrive. They praise or scold the player for what has happened so far.\n\nElectro grows stronger as world.grid falls. He cannot be beaten by hitting him while he is fully charged. Water, insulation, an overload, or cutting his supply can stop him. Max Dillon is angry because he was ignored his whole life, and talking to him honestly can also work.\n\nBystanders matter. When the player ignores people in danger, show what happens and lower player.fame.\n\nDo not reveal Electro's real goal at once. Let the player notice that he is moving toward the old tower.\n\nEvery number in the state_delta block is a change, not a total.\n\nMark each milestone as it happens, using the id shown beside the goal.",
+  "tags": "marvel, superhero, action, new york, fan story",
+  "icon": "🦸",
+  "stat_schema": {
+    "world": {
+      "minutes_left": {
+        "desc": "Minutes until the Avengers arrive. Send a negative number every reply for the time that passes. It never rises.",
+        "min": 0,
+        "initial": 20,
+        "max_delta_per_turn": 4,
+        "max": 20,
+        "bands": [
+          [
+            0,
+            1,
+            "the Avengers are here"
+          ],
+          [
+            1,
+            6,
+            "nearly here"
+          ],
+          [
+            6,
+            14,
+            "on the way"
+          ],
+          [
+            14,
+            21,
+            "far off"
+          ]
+        ]
+      },
+      "grid": {
+        "desc": "How much power the city has left. Send a negative number as Electro drains it and a positive number when the player cuts him off.",
+        "min": 0,
+        "initial": 70,
+        "max_delta_per_turn": 20,
+        "max": 100,
+        "bands": [
+          [
+            0,
+            1,
+            "citywide blackout"
+          ],
+          [
+            1,
+            30,
+            "failing"
+          ],
+          [
+            30,
+            60,
+            "flickering"
+          ],
+          [
+            60,
+            101,
+            "holding"
+          ]
+        ]
+      }
+    },
+    "player": {
+      "hp": {
+        "desc": "The player's health. Send a negative number for wounds and a positive number for rest or treatment.",
+        "min": 0,
+        "initial": 40,
+        "max_delta_per_turn": 20,
+        "max": 40,
+        "bands": [
+          [
+            0,
+            1,
+            "down"
+          ],
+          [
+            1,
+            12,
+            "badly hurt"
+          ],
+          [
+            12,
+            28,
+            "hurt"
+          ],
+          [
+            28,
+            41,
+            "unhurt"
+          ]
+        ]
+      },
+      "control": {
+        "desc": "How well the player controls the new power. Add 1 to 5 for good use under pressure.",
+        "min": 0,
+        "initial": 5,
+        "max_delta_per_turn": 5,
+        "type": "counter",
+        "max": 100,
+        "bands": [
+          [
+            0,
+            20,
+            "wild"
+          ],
+          [
+            20,
+            45,
+            "shaky"
+          ],
+          [
+            45,
+            75,
+            "steady"
+          ],
+          [
+            75,
+            101,
+            "masterful"
+          ]
+        ]
+      },
+      "fame": {
+        "desc": "What New York thinks of the new hero. Send a positive number for a public rescue and a negative number for harm or panic the player causes.",
+        "min": 0,
+        "initial": 0,
+        "max_delta_per_turn": 20,
+        "max": 100,
+        "bands": [
+          [
+            0,
+            15,
+            "nobody knows you"
+          ],
+          [
+            15,
+            45,
+            "a viral clip"
+          ],
+          [
+            45,
+            75,
+            "the new hero"
+          ],
+          [
+            75,
+            101,
+            "the city loves you"
+          ]
+        ]
+      },
+      "hero_name": {
+        "type": "text",
+        "desc": "The player's hero name. Set it when the player picks one or the crowd gives them one.",
+        "initial": "none yet",
+        "max_length": 60
+      }
+    },
+    "flags": {
+      "train_safe": {
+        "desc": "True once everyone is off the hanging train.",
+        "initial": false
+      },
+      "identity_secret": {
+        "desc": "True while the public does not know who the player really is.",
+        "initial": true
+      }
+    },
+    "npcs": {
+      "spidey": {
+        "name": "Spider-Man",
+        "keys": "spider-man, spidey, web-slinger",
+        "desc": "Spider-Man is New York's friendly neighborhood hero. Fast, strong, and unable to stop joking, he takes every rescue personally. He knows what it is like to be new and scared, and he is a good teacher.",
+        "stats": {
+          "trust": {
+            "desc": "How far Spider-Man trusts the player. Send a positive number when the player helps, keeps their word, or earns respect, and a negative number when the player lies to them, abandons them, or puts them at risk.",
+            "min": 0,
+            "initial": 55,
+            "max_delta_per_turn": 15,
+            "max": 100,
+            "bands": [
+              [
+                0,
+                25,
+                "against you"
+              ],
+              [
+                25,
+                50,
+                "wary"
+              ],
+              [
+                50,
+                75,
+                "on your side"
+              ],
+              [
+                75,
+                101,
+                "loyal"
+              ]
+            ]
+          }
+        }
+      },
+      "electro": {
+        "name": "Electro",
+        "keys": "electro, max dillon, dillon",
+        "desc": "Electro is Max Dillon, a former power company lineman with a body full of lightning. He is thrilled to be seen at last. He can strike, fly along wires, and travel through cables, but he hates water.",
+        "stats": {
+          "doubt": {
+            "desc": "How unsure Electro is about what he is doing. Send a positive number when someone reaches him honestly or his plan fails and a negative number when he is mocked or wins.",
+            "min": 0,
+            "initial": 10,
+            "max_delta_per_turn": 15,
+            "max": 100,
+            "bands": [
+              [
+                0,
+                25,
+                "loving every second"
+              ],
+              [
+                25,
+                50,
+                "rattled"
+              ],
+              [
+                50,
+                75,
+                "having second thoughts"
+              ],
+              [
+                75,
+                101,
+                "ready to stop"
+              ]
+            ]
+          }
+        }
+      },
+      "hill": {
+        "name": "Maria Hill",
+        "keys": "maria hill, agent hill, earpiece",
+        "desc": "Maria Hill coordinates the Avengers' response by radio. Calm, dry, and direct, she needs eyes on the ground and wants to know who the new person is.",
+        "stats": {
+          "trust": {
+            "desc": "How far Maria Hill trusts the player. Send a positive number when the player helps, keeps their word, or earns respect, and a negative number when the player lies to them, abandons them, or puts them at risk.",
+            "min": 0,
+            "initial": 30,
+            "max_delta_per_turn": 15,
+            "max": 100,
+            "bands": [
+              [
+                0,
+                25,
+                "against you"
+              ],
+              [
+                25,
+                50,
+                "wary"
+              ],
+              [
+                50,
+                75,
+                "on your side"
+              ],
+              [
+                75,
+                101,
+                "loyal"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    "milestones": {
+      "power_shown": {
+        "desc": "Use your power in public"
+      },
+      "train_saved": {
+        "desc": "Save the people on the train"
+      },
+      "named": {
+        "desc": "Get a hero name"
+      },
+      "goal_found": {
+        "desc": "Work out what Electro really wants"
+      },
+      "electro_stopped": {
+        "desc": "Stop Electro"
+      }
+    }
+  },
+  "story_cards": [
+    {
+      "type": "location",
+      "name": "Times Square",
+      "keys": "times square, broadway, 42nd, billboard",
+      "entry": "Times Square is dark except for lightning. Abandoned cars block Broadway, the subway entrances are packed with people, and a burst fire hydrant is flooding the corner of 45th Street. The hanging train is above 42nd Street.",
+      "notes": ""
+    },
+    {
+      "type": "item",
+      "name": "The Hanging Train",
+      "keys": "train, track, nine people",
+      "entry": "A two-car maintenance train hangs off a broken stretch of raised track with nine people aboard. The front coupling is tearing. It will hold for a few minutes if nothing hits it.",
+      "notes": ""
+    },
+    {
+      "type": "location",
+      "name": "The Old Avengers Tower",
+      "keys": "tower, stark, reactor",
+      "entry": "The old Avengers Tower stands a few blocks east. The team moved out, but a small Stark reactor still runs in the basement. If Electro absorbs it, he will be able to black out the whole coast.",
+      "notes": "Reveal the reactor when the player investigates."
+    },
+    {
+      "type": "lore",
+      "name": "Electro's Weaknesses",
+      "keys": "water, hydrant, insulate, overload, substation",
+      "entry": "Electro short-circuits when soaked, cannot pass through rubber or ceramic, and must stay near a power source to keep his strength. The Midtown substation on 44th Street feeds everything he is using.",
+      "notes": ""
+    },
+    {
+      "type": "character",
+      "name": "Priya Nair",
+      "keys": "priya, reporter, livestream, camera",
+      "entry": "Priya Nair is a local reporter who is streaming from behind a newsstand and refuses to leave. Her stream has two million viewers. What she says about the new hero is what the city will believe.",
+      "notes": ""
+    }
+  ],
+  "scripts": []
+}

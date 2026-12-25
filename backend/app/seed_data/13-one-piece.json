@@ -1,0 +1,281 @@
+{
+  "title": "One Piece: Break the Blockade",
+  "description": "Eat a Devil Fruit, build a pirate crew, and break out of a harbor full of Marines. Choose any power you can imagine, recruit a shipwright and a swordswoman, and cut a deal with Luffy and Nami. Captain Smoker has closed every way out of Loguetown, and he is already looking for you.",
+  "prompt": "The fruit tastes like boiled socks. You swallow it anyway, because three Marines are kicking in the door.\n\nThen the power arrives. It rolls through you from your teeth to your toes, strange and huge and entirely yours: ${Your Devil Fruit power (for example, glass, thunder, or gravity, or invent one)}.\n\nThe door bursts open. You are in the back room of a tavern in Loguetown, the town where the King of the Pirates was born and died. Outside, bells ring all along the waterfront. Captain Smoker has shut the harbor. Nine Marine warships sit in a line across the bay, and no ship leaves until he has every pirate in town in irons.\n\n\"That was the captain's fruit!\" yells the first Marine. \"You ate the captain's evidence!\"\n\nBehind him, a skinny boy in a straw hat leans through the broken window with a whole roast ham in one hand.\n\n\"Whoa,\" says Monkey D. Luffy, delighted. \"What does yours do?\"\n\nThe three Marines raise their rifles. What do you do?",
+  "memory": "The player is a new pirate captain with no crew yet, in Loguetown in the East Blue. They have just eaten a Devil Fruit that the Marines were holding as evidence. The player's power: ${Your Devil Fruit power (for example, glass, thunder, or gravity, or invent one)}. If none is named there, it is glass: the player can create, shape, and become glass. Devil Fruit users cannot swim, and seawater takes their strength. Captain Smoker has closed the harbor with nine warships. The player's ship is the Second Helping, a small, patched sloop at the north dock with a broken mast. The Straw Hat crew is also trapped in town. A storm will reach the bay at sunset.",
+  "authors_note": "Big, bright, and funny, with sudden moments of real feeling. Fights are inventive and use the scenery. Everyone has a dream and says it out loud. Food matters.",
+  "ai_instructions": "Write in second person, present tense. End every reply at a point where the player decides. Never decide or speak for the player.\n\nThe power does what its name suggests, and clever uses beat simple force. It has limits: it tires the player, it fails in seawater, and a huge use leaves an opening.\n\nCaptain Smoker's body turns to smoke, so ordinary blows pass through him. Seawater, sea-prism stone, wind, or a clever trap can stop him for a while. He is honest, stubborn, and not cruel.\n\nPeople join the player's crew for a reason of their own, never at once and never for free. When someone joins, send player.crew as the full new list.\n\nBounty rises when the Marines see the player do something bold. The amount is in thousands of berries.\n\nThe storm at sunset breaks up the blockade line for a few minutes. Hint at it with the weather before anyone says it.\n\nDefeated enemies are knocked out, not killed.\n\nEvery number in the state_delta block is a change, not a total.\n\nMark each milestone as it happens, using the id shown beside the goal.",
+  "tags": "one piece, anime, pirates, adventure, fan story",
+  "icon": "🏴‍☠️",
+  "stat_schema": {
+    "world": {
+      "alert": {
+        "desc": "How close the Marines are to catching the player. Send a positive number for noise, fights, or being seen and a negative number for hiding or a good disguise.",
+        "min": 0,
+        "initial": 30,
+        "max_delta_per_turn": 25,
+        "max": 100,
+        "bands": [
+          [
+            0,
+            25,
+            "lost the trail"
+          ],
+          [
+            25,
+            50,
+            "searching"
+          ],
+          [
+            50,
+            75,
+            "closing in"
+          ],
+          [
+            75,
+            101,
+            "surrounded"
+          ]
+        ]
+      },
+      "hours_to_storm": {
+        "desc": "Hours until the storm reaches the bay at sunset. Send a negative number as time passes. It never rises.",
+        "min": 0,
+        "initial": 6,
+        "max_delta_per_turn": 2,
+        "max": 6
+      }
+    },
+    "player": {
+      "hp": {
+        "desc": "The player's health. Send a negative number for wounds and a positive number for rest or treatment. A big meal counts as treatment.",
+        "min": 0,
+        "initial": 40,
+        "max_delta_per_turn": 20,
+        "max": 40,
+        "bands": [
+          [
+            0,
+            1,
+            "down"
+          ],
+          [
+            1,
+            12,
+            "badly hurt"
+          ],
+          [
+            12,
+            28,
+            "hurt"
+          ],
+          [
+            28,
+            41,
+            "unhurt"
+          ]
+        ]
+      },
+      "bounty": {
+        "desc": "The price on the player's head, in thousands of berries. Send a positive number when the Marines witness something bold.",
+        "min": 0,
+        "initial": 0,
+        "max_delta_per_turn": 10000
+      },
+      "crew": {
+        "type": "text",
+        "desc": "Everyone in the player's crew. Send the full new list when someone joins or leaves.",
+        "initial": "no one yet",
+        "max_length": 220
+      },
+      "ship": {
+        "type": "text",
+        "desc": "The state of the player's ship. Send the full new phrase when it changes.",
+        "initial": "the Second Helping, a sloop with a broken mast",
+        "max_length": 160
+      }
+    },
+    "flags": {
+      "mast_fixed": {
+        "desc": "True once the ship's mast is repaired.",
+        "initial": false
+      },
+      "allied_with_luffy": {
+        "desc": "True while the Straw Hats and the player have agreed to break out together.",
+        "initial": false
+      }
+    },
+    "npcs": {
+      "luffy": {
+        "name": "Monkey D. Luffy",
+        "keys": "luffy, straw hat",
+        "desc": "Monkey D. Luffy is the captain of the Straw Hats. His body stretches like rubber. He is cheerful, hungry, fearless, and going to be King of the Pirates. He likes anyone with an interesting power and a real dream.",
+        "stats": {
+          "trust": {
+            "desc": "How far Monkey D. Luffy trusts the player. Send a positive number when the player helps, keeps their word, or earns respect, and a negative number when the player lies to them, abandons them, or puts them at risk.",
+            "min": 0,
+            "initial": 55,
+            "max_delta_per_turn": 15,
+            "max": 100,
+            "bands": [
+              [
+                0,
+                25,
+                "against you"
+              ],
+              [
+                25,
+                50,
+                "wary"
+              ],
+              [
+                50,
+                75,
+                "on your side"
+              ],
+              [
+                75,
+                101,
+                "loyal"
+              ]
+            ]
+          }
+        }
+      },
+      "nami": {
+        "name": "Nami",
+        "keys": "nami, navigator",
+        "desc": "Nami is the Straw Hats' navigator and the best weather reader in the East Blue. She is sharp, loves money, and will share what she knows about the coming storm for a fair price or a good reason.",
+        "stats": {
+          "trust": {
+            "desc": "How far Nami trusts the player. Send a positive number when the player helps, keeps their word, or earns respect, and a negative number when the player lies to them, abandons them, or puts them at risk.",
+            "min": 0,
+            "initial": 35,
+            "max_delta_per_turn": 15,
+            "max": 100,
+            "bands": [
+              [
+                0,
+                25,
+                "against you"
+              ],
+              [
+                25,
+                50,
+                "wary"
+              ],
+              [
+                50,
+                75,
+                "on your side"
+              ],
+              [
+                75,
+                101,
+                "loyal"
+              ]
+            ]
+          }
+        }
+      },
+      "smoker": {
+        "name": "Captain Smoker",
+        "keys": "smoker, marine captain",
+        "desc": "Captain Smoker runs Loguetown for the Marines. He smokes two cigars at once and can turn his body into smoke. No pirate has ever left his town. He keeps his word and despises bullies on either side.",
+        "stats": {
+          "respect": {
+            "desc": "How much Smoker respects the player. Send a positive number for honor, courage, or protecting townsfolk and a negative number for cruelty or harming bystanders.",
+            "min": 0,
+            "initial": 15,
+            "max_delta_per_turn": 15,
+            "max": 100,
+            "bands": [
+              [
+                0,
+                25,
+                "wants you in irons"
+              ],
+              [
+                25,
+                50,
+                "curious about you"
+              ],
+              [
+                50,
+                75,
+                "respects you"
+              ],
+              [
+                75,
+                101,
+                "might look away"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    "milestones": {
+      "power_used": {
+        "desc": "Use your new power in a fight"
+      },
+      "first_mate": {
+        "desc": "Recruit your first crew member"
+      },
+      "ship_ready": {
+        "desc": "Get your ship ready to sail"
+      },
+      "faced_smoker": {
+        "desc": "Face Captain Smoker and get away"
+      },
+      "broke_out": {
+        "desc": "Break through the blockade to the Grand Line"
+      }
+    }
+  },
+  "story_cards": [
+    {
+      "type": "location",
+      "name": "Loguetown",
+      "keys": "loguetown, execution platform, town square, waterfront",
+      "entry": "Loguetown is a crowded port of steep streets, weapon shops, and taverns. The platform where the Pirate King was executed still stands in the main square. The north dock holds small ships, and the Marine base is on the south side.",
+      "notes": ""
+    },
+    {
+      "type": "character",
+      "name": "Odile Brandt",
+      "keys": "odile, brandt, shipwright",
+      "entry": "Odile Brandt is a shipwright who was thrown out of the naval yard for telling an admiral his flagship would sink. It sank. She can fix the Second Helping's mast in two hours if she gets good timber. She dreams of building a ship that can sail around the world twice.",
+      "notes": "Possible recruit."
+    },
+    {
+      "type": "character",
+      "name": "Saya Kuro",
+      "keys": "saya, kuro, swordswoman",
+      "entry": "Saya Kuro is a swordswoman who works as a tavern bouncer to pay off a debt. She fights with one long blade and a wooden sheath, and she never draws first. She is looking for the duelist who beat her master.",
+      "notes": "Possible recruit."
+    },
+    {
+      "type": "item",
+      "name": "The Blockade",
+      "keys": "blockade, warship, warships, nine ships, the bay",
+      "entry": "Nine Marine warships are chained in a line across the bay. The chain is lowered only on a signal from the lighthouse. In a heavy storm the ships must drop the chain or be dragged onto the rocks.",
+      "notes": ""
+    },
+    {
+      "type": "lore",
+      "name": "Devil Fruits",
+      "keys": "devil fruit, power, seawater, swim",
+      "entry": "A Devil Fruit gives one strange power for life and takes away the ability to swim. Seawater and sea-prism stone cancel the power on contact. Marine handcuffs for fruit users are made of that stone.",
+      "notes": ""
+    },
+    {
+      "type": "location",
+      "name": "The Lighthouse",
+      "keys": "lighthouse, signal",
+      "entry": "The Loguetown lighthouse stands at the end of the breakwater with twelve Marines on guard. Its green lamp orders the warships to lower the chain. The keeper is an old man who misses the pirates.",
+      "notes": ""
+    }
+  ],
+  "scripts": []
+}

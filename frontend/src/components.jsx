@@ -116,11 +116,9 @@ export function ScenarioArt({ image, icon, title, large = false }) {
   )
 }
 
-/** A scenario's comma-separated tags. Public scenarios already carry a "demo ✦"
- * badge, so `isPublic` drops the tag that would repeat it. */
-export function splitTags(tags, { isPublic = false } = {}) {
-  const all = (tags || '').split(',').map((t) => t.trim()).filter(Boolean)
-  return isPublic ? all.filter((t) => t.toLowerCase() !== 'demo') : all
+/** A scenario's comma-separated tags, as a list. */
+export function splitTags(tags) {
+  return (tags || '').split(',').map((t) => t.trim()).filter(Boolean)
 }
 
 /** One scenario on a card grid. Clicking the card opens the scenario, and
@@ -145,10 +143,7 @@ export function ScenarioCard({ scenario: sc, delay, maxTags, onOpen, onPlay }) {
       <p className="snippet">{sc.description || 'No description yet.'}</p>
       <footer className="card-foot">
         <div className="tag-cluster">
-          {sc.is_public && (
-            <span className="tag small" title="Shared demo scenario (read-only)">demo ✦</span>
-          )}
-          {splitTags(sc.tags, { isPublic: sc.is_public }).slice(0, maxTags).map((tag) => (
+          {splitTags(sc.tags).slice(0, maxTags).map((tag) => (
             <span key={tag} className="tag small">{tag}</span>
           ))}
         </div>

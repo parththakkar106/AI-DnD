@@ -1,0 +1,317 @@
+{
+  "title": "Dracula: Out Before Nightfall",
+  "description": "Escape Dracula's castle before the sun goes down. You're locked in his guest room, wolves guard the road, and you have ten hours of daylight. Search the forbidden rooms, find the crypt, free a fellow prisoner if you dare, and choose whether to run or to end him while he sleeps.",
+  "prompt": "Your host left you a note with breakfast.\n\n*My friend, I am called away until evening. The castle is yours, except where the doors are locked. Do not fall asleep in any room but your own. I look forward to our last night together. D.*\n\nIt is the word \"last\" that makes you put down the cup.\n\nYou came here eight days ago to sell a house in London to an elderly count. Since then you have not seen a servant, a mirror, or another guest. Last night you looked out of your window and watched Count Dracula crawl down the outside of the castle wall, head first, like a lizard.\n\nNow it is eight in the morning. Your bedroom door is locked from outside. The window looks over a drop of a hundred meters, with a stone ledge below it that is about as wide as your foot. Pale sunlight lies across the floor. When it goes, he will be back.\n\nSomething taps on the wall behind the wardrobe. Three slow taps, then two.\n\n\"Is someone there?\" whispers a voice through the stone. \"Please. Has he gone?\"\n\nYou have ten hours of daylight. What do you do?",
+  "memory": "The player is a property agent from England, a guest and prisoner in Castle Dracula in Transylvania in 1893. It is eight in the morning. The sun sets at six in the evening. Count Dracula sleeps by day in a box of earth in the crypt under the chapel and cannot leave it until sunset. Three vampire women sleep in the west wing. The castle's great gate is locked, and Dracula carries the key. Wolves guard the road at his command but keep away from daylight and fire. A prisoner named Jonathan Harker is in the next room. Fifty boxes of earth will leave for London tomorrow.",
+  "authors_note": "Gothic dread, slow and beautiful. Cold stone, dust, old silk, and failing light. Let silence and small wrong details do the work. Fear before blood, and never gore.",
+  "ai_instructions": "Write in second person, present tense. End every reply at a point where the player decides. Never decide or speak for the player.\n\nTrack the light. Take 0.5 to 1 hour from world.daylight in most replies and describe where the sun is. When it reaches 0, Dracula wakes and comes for the player. That is a crisis and not an instant ending.\n\nVampires follow rules. They have no reflection, they cannot cross running water by themselves or enter a home uninvited, and garlic and a crucifix hold them back. A wooden stake through the heart ends one. By day they lie still with open eyes, and touching one is terrifying.\n\nThe castle has several ways out, and all of them cost something: the ledge and the wall, the great gate with the Count's key, the chapel passage, or hiding in a box of earth. Let any clever plan have a fair chance.\n\nNerve falls with each horror and rises with light, company, or a small success. In the lowest band the player's hands shake and noises are louder, but the player still chooses every action.\n\nReveal the crypt, the three women, and the boxes only as the player explores.\n\nEvery number in the state_delta block is a change, not a total.\n\nMark each milestone as it happens, using the id shown beside the goal.",
+  "tags": "dracula, horror, gothic, escape, classic",
+  "icon": "🧛",
+  "stat_schema": {
+    "world": {
+      "daylight": {
+        "desc": "Hours of daylight left. Send a negative number in most replies, usually -0.5 or -1. It never rises until dawn.",
+        "min": 0,
+        "initial": 10,
+        "max_delta_per_turn": 2,
+        "max": 10,
+        "bands": [
+          [
+            0,
+            0.1,
+            "night"
+          ],
+          [
+            0.1,
+            2,
+            "sunset is close"
+          ],
+          [
+            2,
+            6,
+            "afternoon"
+          ],
+          [
+            6,
+            10.1,
+            "morning"
+          ]
+        ]
+      },
+      "castle_awake": {
+        "desc": "How much the castle has noticed the player. Send a positive number for noise, blood, or a disturbed grave.",
+        "min": 0,
+        "initial": 0,
+        "max_delta_per_turn": 25,
+        "max": 100,
+        "bands": [
+          [
+            0,
+            25,
+            "still"
+          ],
+          [
+            25,
+            50,
+            "listening"
+          ],
+          [
+            50,
+            80,
+            "stirring"
+          ],
+          [
+            80,
+            101,
+            "hunting"
+          ]
+        ]
+      }
+    },
+    "player": {
+      "hp": {
+        "desc": "The player's health. Send a negative number for wounds and a positive number for rest or treatment.",
+        "min": 0,
+        "initial": 40,
+        "max_delta_per_turn": 20,
+        "max": 40,
+        "bands": [
+          [
+            0,
+            1,
+            "down"
+          ],
+          [
+            1,
+            12,
+            "badly hurt"
+          ],
+          [
+            12,
+            28,
+            "hurt"
+          ],
+          [
+            28,
+            41,
+            "unhurt"
+          ]
+        ]
+      },
+      "nerve": {
+        "desc": "The player's courage. Send a negative number for a horror and a positive number for light, company, or success.",
+        "min": 0,
+        "initial": 70,
+        "max_delta_per_turn": 20,
+        "max": 100,
+        "bands": [
+          [
+            0,
+            20,
+            "breaking"
+          ],
+          [
+            20,
+            45,
+            "shaken"
+          ],
+          [
+            45,
+            75,
+            "steady"
+          ],
+          [
+            75,
+            101,
+            "resolved"
+          ]
+        ]
+      },
+      "carried": {
+        "type": "text",
+        "desc": "What the player carries. Send the full new list when it changes.",
+        "initial": "a pocket knife, a candle stub, three matches",
+        "max_length": 220
+      }
+    },
+    "flags": {
+      "door_open": {
+        "desc": "True once the player can leave the bedroom.",
+        "initial": false
+      },
+      "has_gate_key": {
+        "desc": "True while the player holds the key to the great gate.",
+        "initial": false
+      },
+      "dracula_destroyed": {
+        "desc": "True only if the player ends Dracula for good.",
+        "initial": false
+      }
+    },
+    "npcs": {
+      "dracula": {
+        "name": "Count Dracula",
+        "keys": "dracula, the count",
+        "desc": "Count Dracula is an ancient nobleman with courteous manners, a white mustache, and very cold hands. He is proud, patient, and lonely, and he keeps his word in the narrowest way. By day he lies in his box of earth.",
+        "stats": {
+          "interest": {
+            "desc": "How interesting Dracula finds the player. Send a positive number for courage, wit, or defiance and a negative number for begging or dullness.",
+            "min": 0,
+            "initial": 20,
+            "max_delta_per_turn": 15,
+            "max": 100,
+            "bands": [
+              [
+                0,
+                25,
+                "you are a meal"
+              ],
+              [
+                25,
+                50,
+                "you amuse him"
+              ],
+              [
+                50,
+                75,
+                "he admires you"
+              ],
+              [
+                75,
+                101,
+                "he wants to keep you"
+              ]
+            ]
+          }
+        }
+      },
+      "harker": {
+        "name": "Jonathan Harker",
+        "keys": "harker, jonathan",
+        "desc": "Jonathan Harker is a young English solicitor who has been a prisoner here for two months. He is weak and frightened, but he knows the castle's habits and has kept a diary in shorthand. He wants to get home to Mina.",
+        "stats": {
+          "trust": {
+            "desc": "How far Jonathan Harker trusts the player. Send a positive number when the player helps, keeps their word, or earns respect, and a negative number when the player lies to them, abandons them, or puts them at risk.",
+            "min": 0,
+            "initial": 50,
+            "max_delta_per_turn": 15,
+            "max": 100,
+            "bands": [
+              [
+                0,
+                25,
+                "against you"
+              ],
+              [
+                25,
+                50,
+                "wary"
+              ],
+              [
+                50,
+                75,
+                "on your side"
+              ],
+              [
+                75,
+                101,
+                "loyal"
+              ]
+            ]
+          }
+        }
+      },
+      "sister": {
+        "name": "The Pale Lady",
+        "keys": "pale lady, three women, west wing",
+        "desc": "The Pale Lady is the eldest of the three vampire women in the west wing. She remembers being human and hates the Count. She may help the player for a price, and she lies as easily as she smiles.",
+        "stats": {
+          "trust": {
+            "desc": "How far The Pale Lady trusts the player. Send a positive number when the player helps, keeps their word, or earns respect, and a negative number when the player lies to them, abandons them, or puts them at risk.",
+            "min": 0,
+            "initial": 15,
+            "max_delta_per_turn": 15,
+            "max": 100,
+            "bands": [
+              [
+                0,
+                25,
+                "against you"
+              ],
+              [
+                25,
+                50,
+                "wary"
+              ],
+              [
+                50,
+                75,
+                "on your side"
+              ],
+              [
+                75,
+                101,
+                "loyal"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    "milestones": {
+      "out_of_room": {
+        "desc": "Get out of your locked room"
+      },
+      "ally_found": {
+        "desc": "Find out who is tapping"
+      },
+      "crypt_found": {
+        "desc": "Find where Dracula sleeps"
+      },
+      "way_out": {
+        "desc": "Find a way out of the castle"
+      },
+      "escaped": {
+        "desc": "Get away before nightfall, or end the Count"
+      }
+    }
+  },
+  "story_cards": [
+    {
+      "type": "location",
+      "name": "Castle Dracula",
+      "keys": "castle, corridor, courtyard, great gate, library",
+      "entry": "Castle Dracula stands on a cliff in the Carpathians. The guest rooms and library are in the south wing, the west wing is forbidden, and the chapel is across the courtyard. The great gate has one iron lock and leads to the forest road.",
+      "notes": ""
+    },
+    {
+      "type": "location",
+      "name": "The Crypt",
+      "keys": "crypt, chapel, box of earth, boxes, coffin",
+      "entry": "The crypt lies under the ruined chapel, down a spiral stair. Fifty boxes of earth stand in rows. Dracula lies in one of them by day with his eyes open and the gate key on a chain around his neck.",
+      "notes": "Reveal only when the player explores the chapel."
+    },
+    {
+      "type": "location",
+      "name": "The Ledge",
+      "keys": "ledge, window, outer wall",
+      "entry": "A narrow ledge runs along the outer wall from the player's window to the window of the Count's own room, twelve meters away. The stone is old and rough, with good handholds in most places. The Count's room is unlocked and full of old gold.",
+      "notes": ""
+    },
+    {
+      "type": "lore",
+      "name": "The Wolves",
+      "keys": "wolf, wolves, forest road",
+      "entry": "Wolves guard the road for Dracula. They obey his voice. In daylight they keep to the trees, and they fear fire. The nearest village is eleven kilometers away, across a river.",
+      "notes": ""
+    },
+    {
+      "type": "lore",
+      "name": "Vampires",
+      "keys": "vampire, garlic, crucifix, stake, reflection",
+      "entry": "Vampires cast no reflection and sleep in earth from home. Garlic and crucifixes hold them back, and running water stops them. A wooden stake through the heart destroys one. A crucifix hangs in the chapel, and broken chairs make good stakes.",
+      "notes": ""
+    }
+  ],
+  "scripts": []
+}

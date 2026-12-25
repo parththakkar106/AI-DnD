@@ -1,0 +1,295 @@
+{
+  "title": "Star Wars: The Smuggler's Secret",
+  "description": "Outrun the Empire with a stolen cargo, a damaged ship, and a Force gift you can't explain. You're a smuggler in a Mos Eisley cantina, and the bounty hunter by the door has your picture. Bluff, shoot, fly, or strike a deal with Han Solo. Just don't let the Inquisitor see what you can do.",
+  "prompt": "The bounty hunter by the door has your face on her datapad.\n\nYou can see it from your booth, small and blue and turning slowly. The cantina in Mos Eisley is loud tonight. The band is on its third set, two pilots are arguing about the Kessel Run, and nobody else has noticed her. Her armor is the color of old bone. She has not drawn her blaster yet.\n\nYour drink slides two centimeters across the table toward your hand. You did not touch it.\n\nThat keeps happening. It started nine days ago, when you took a sealed crate off an Imperial freighter. The crate is now under the floor of your ship, the Lucky Mynock, in Docking Bay 41. The ship has a cracked hyperdrive and half a tank of fuel.\n\n\"I have some news, and you will dislike all of it,\" says Tick, your battered copilot droid, folding himself into the seat beside you. \"One: stormtroopers are searching the docking bays. Two: they are at bay 36. Three: that lady is walking over here.\"\n\nIn the next booth, a man in a black vest lifts his glass to you. \"Friend of yours?\" asks Han Solo.\n\nThe hunter stops at your table and rests one hand on her holster. What do you do?",
+  "memory": "The player is a smuggler on Tatooine during the reign of the Empire, before the Battle of Yavin. Nine days ago they stole a sealed crate from an Imperial freighter. Since then they have been able to use the Force, untrained and by accident. The crate holds a kyber crystal and the holocron of a dead Jedi. The player does not know what is inside. The ship is the Lucky Mynock, in Docking Bay 41, with a cracked hyperdrive. The copilot is a droid named Tick. The bounty hunter is Vessa Korr. An Imperial Inquisitor called the Ninth Shadow is on the way to Mos Eisley. Han Solo is in the cantina.",
+  "authors_note": "Quick, witty space adventure with narrow escapes. Machines are patched, worn, and noisy. Banter under fire. The Force is quiet, strange, and a little frightening.",
+  "ai_instructions": "Write in second person, present tense. End every reply at a point where the player decides. Never decide or speak for the player.\n\nThe Force is untrained in the player. It comes with strong feeling or deep calm: a nudge, a warning, a sudden certainty. Larger feats fail or go wrong until the player learns control. Raise player.force by 1 to 4 when the player practices, trusts it under pressure, or learns from the holocron.\n\nEvery open use of the Force raises world.imperial_heat. When it passes 70, the Inquisitor arrives in person. The player cannot beat the Inquisitor in a straight fight at this stage. They can hide, trick, delay, or escape.\n\nReveal what is in the crate only when someone opens it.\n\nCredits are finite. Name a price for repairs, bribes, fuel, and information. If the player cannot pay, the seller refuses or wants a favor.\n\nVessa Korr is a professional. She can be bargained with, misled, or won over, but not ignored.\n\nEvery number in the state_delta block is a change, not a total.\n\nMark each milestone as it happens, using the id shown beside the goal.",
+  "tags": "star wars, space, smuggler, sci-fi, fan story",
+  "icon": "🚀",
+  "stat_schema": {
+    "world": {
+      "imperial_heat": {
+        "desc": "How hard the Empire is hunting the player. Send a positive number for blaster fire, open use of the Force, or being recognized and a negative number for a disguise, a bribe, or leaving the area.",
+        "min": 0,
+        "initial": 25,
+        "max_delta_per_turn": 25,
+        "max": 100,
+        "bands": [
+          [
+            0,
+            25,
+            "routine patrols"
+          ],
+          [
+            25,
+            50,
+            "searching"
+          ],
+          [
+            50,
+            70,
+            "closing in"
+          ],
+          [
+            70,
+            101,
+            "the Inquisitor is here"
+          ]
+        ]
+      }
+    },
+    "player": {
+      "hp": {
+        "desc": "The player's health. Send a negative number for wounds and a positive number for rest or treatment.",
+        "min": 0,
+        "initial": 40,
+        "max_delta_per_turn": 20,
+        "max": 40,
+        "bands": [
+          [
+            0,
+            1,
+            "down"
+          ],
+          [
+            1,
+            12,
+            "badly hurt"
+          ],
+          [
+            12,
+            28,
+            "hurt"
+          ],
+          [
+            28,
+            41,
+            "unhurt"
+          ]
+        ]
+      },
+      "credits": {
+        "desc": "Credits the player carries. Send a negative number to pay and a positive number to earn.",
+        "min": 0,
+        "initial": 400,
+        "max_delta_per_turn": 5000
+      },
+      "force": {
+        "desc": "The player's control of the Force. Add 1 to 4 for practice, trust under pressure, or teaching.",
+        "min": 0,
+        "initial": 0,
+        "max_delta_per_turn": 4,
+        "type": "counter",
+        "max": 100,
+        "bands": [
+          [
+            0,
+            15,
+            "accidental"
+          ],
+          [
+            15,
+            35,
+            "stirring"
+          ],
+          [
+            35,
+            65,
+            "guided"
+          ],
+          [
+            65,
+            101,
+            "strong"
+          ]
+        ]
+      },
+      "ship": {
+        "type": "text",
+        "desc": "The state of the Lucky Mynock. Send the full new phrase when it changes.",
+        "initial": "hyperdrive cracked, half a tank of fuel",
+        "max_length": 160
+      }
+    },
+    "flags": {
+      "crate_opened": {
+        "desc": "True once someone has opened the stolen crate.",
+        "initial": false
+      },
+      "hyperdrive_fixed": {
+        "desc": "True while the hyperdrive works.",
+        "initial": false
+      },
+      "hunter_dealt_with": {
+        "desc": "True once Vessa Korr is no longer trying to collect the bounty.",
+        "initial": false
+      }
+    },
+    "npcs": {
+      "tick": {
+        "name": "Tick",
+        "keys": "tick, copilot, droid",
+        "desc": "Tick is the player's copilot, a tall, dented pilot droid with one replaced arm. He is gloomy, precise, and devoted. He always gives the odds, and he has never once left the player behind.",
+        "stats": {
+          "trust": {
+            "desc": "How far Tick trusts the player. Send a positive number when the player helps, keeps their word, or earns respect, and a negative number when the player lies to them, abandons them, or puts them at risk.",
+            "min": 0,
+            "initial": 75,
+            "max_delta_per_turn": 15,
+            "max": 100,
+            "bands": [
+              [
+                0,
+                25,
+                "against you"
+              ],
+              [
+                25,
+                50,
+                "wary"
+              ],
+              [
+                50,
+                75,
+                "on your side"
+              ],
+              [
+                75,
+                101,
+                "loyal"
+              ]
+            ]
+          }
+        }
+      },
+      "han": {
+        "name": "Han Solo",
+        "keys": "han solo, solo, falcon, chewbacca",
+        "desc": "Han Solo is a smuggler, captain of the Millennium Falcon, and partner of the Wookiee Chewbacca. Cocky and quick with a blaster, he claims to care only about money. He has a hyperdrive part the player needs.",
+        "stats": {
+          "trust": {
+            "desc": "How far Han Solo trusts the player. Send a positive number when the player helps, keeps their word, or earns respect, and a negative number when the player lies to them, abandons them, or puts them at risk.",
+            "min": 0,
+            "initial": 40,
+            "max_delta_per_turn": 15,
+            "max": 100,
+            "bands": [
+              [
+                0,
+                25,
+                "against you"
+              ],
+              [
+                25,
+                50,
+                "wary"
+              ],
+              [
+                50,
+                75,
+                "on your side"
+              ],
+              [
+                75,
+                101,
+                "loyal"
+              ]
+            ]
+          }
+        }
+      },
+      "vessa": {
+        "name": "Vessa Korr",
+        "keys": "vessa, korr, bounty hunter, hunter",
+        "desc": "Vessa Korr is a bounty hunter in bone-colored armor. Patient and exact, she takes contracts from anyone except slavers. She was not told why the Empire wants the player alive, and that bothers her.",
+        "stats": {
+          "trust": {
+            "desc": "How far Vessa Korr trusts the player. Send a positive number when the player helps, keeps their word, or earns respect, and a negative number when the player lies to them, abandons them, or puts them at risk.",
+            "min": 0,
+            "initial": 15,
+            "max_delta_per_turn": 15,
+            "max": 100,
+            "bands": [
+              [
+                0,
+                25,
+                "against you"
+              ],
+              [
+                25,
+                50,
+                "wary"
+              ],
+              [
+                50,
+                75,
+                "on your side"
+              ],
+              [
+                75,
+                101,
+                "loyal"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    "milestones": {
+      "left_cantina": {
+        "desc": "Get out of the cantina alive"
+      },
+      "crate_opened": {
+        "desc": "Find out what you stole"
+      },
+      "hyperdrive_fixed": {
+        "desc": "Repair the hyperdrive"
+      },
+      "force_trusted": {
+        "desc": "Use the Force on purpose"
+      },
+      "escaped": {
+        "desc": "Jump to hyperspace before the Inquisitor catches you"
+      }
+    }
+  },
+  "story_cards": [
+    {
+      "type": "location",
+      "name": "Mos Eisley",
+      "keys": "mos eisley, cantina, tatooine, spaceport, street",
+      "entry": "Mos Eisley is a dusty spaceport on Tatooine, full of smugglers, Jawa traders, and informers. The cantina has a front door, a kitchen door to an alley, and a cellar hatch. Two suns make the day brutal, and the streets empty at noon.",
+      "notes": ""
+    },
+    {
+      "type": "location",
+      "name": "Docking Bay 41",
+      "keys": "docking bay, bay 41, hangar, lucky mynock",
+      "entry": "Docking Bay 41 is an open pit with one entrance and a cracked blast door. The Lucky Mynock sits in it, a small freighter with a good engine, one turret, and hidden holds under the deck. Stormtroopers are searching the bays in order from 36.",
+      "notes": ""
+    },
+    {
+      "type": "item",
+      "name": "The Stolen Crate",
+      "keys": "crate, kyber, holocron, cargo",
+      "entry": "The crate is black, sealed, and faintly warm. It holds a blue kyber crystal and a holocron, a cube that stores the teachings of a dead Jedi named Oren Tal. The holocron opens only for someone who is calm.",
+      "notes": "Keep the contents secret until it is opened."
+    },
+    {
+      "type": "character",
+      "name": "The Ninth Shadow",
+      "keys": "inquisitor, ninth shadow, red blade",
+      "entry": "The Ninth Shadow is an Imperial Inquisitor, a former Jedi student who now hunts people with the Force. Tall, soft-spoken, and masked, the Inquisitor carries a red lightsaber and senses strong use of the Force nearby.",
+      "notes": ""
+    },
+    {
+      "type": "lore",
+      "name": "Prices in Mos Eisley",
+      "keys": "price, credits, bribe, repair, fuel, mechanic",
+      "entry": "Rough prices in Mos Eisley: a full tank of fuel 150 credits, a bribe for a dock officer 100, a disguise 60, a hyperdrive part 900 or a serious favor, and a tip from an informer 40.",
+      "notes": "Price anchors for the narrator."
+    }
+  ],
+  "scripts": []
+}

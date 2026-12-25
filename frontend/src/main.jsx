@@ -5,6 +5,7 @@ import App from './App.jsx'
 import Home from './pages/Home.jsx'
 import Adventures from './pages/Adventures.jsx'
 import Scenarios from './pages/Scenarios.jsx'
+import ScenarioSummary from './pages/ScenarioSummary.jsx'
 import ScenarioEditor from './pages/ScenarioEditor.jsx'
 import Play from './pages/Play'
 import Scripts from './pages/Scripts.jsx'
@@ -42,7 +43,8 @@ const router = createBrowserRouter([
       { index: true, element: <Home /> },
       { path: 'adventures', element: <Adventures /> },
       { path: 'scenarios', element: <Scenarios /> },
-      { path: 'scenarios/:id', element: <ScenarioEditor /> },
+      { path: 'scenarios/:id', element: <ScenarioSummary /> },
+      { path: 'scenarios/:id/edit', element: <ScenarioEditor /> },
       { path: 'play/:id', element: <Play /> },
       { path: 'scripts', element: <Scripts /> },
       { path: 'scripts/:id', lazy: lazyPage(() => import('./pages/ScriptEditor.jsx')) },

@@ -30,6 +30,22 @@ logger = logging.getLogger(__name__)
 
 SEED_DIR = Path(__file__).resolve().parent / "seed_data"
 
+# The scenario list shows these seeds first, in this order. Keep each one equal
+# to the `title` in its seed file: the list matches on title.
+FEATURED_TITLES = (
+    "Pokemon League Championship: Round One",
+    "Harry Potter: First Week at Hogwarts",
+    "Naruto: The Bell Test",
+    "Star Wars: The Smuggler's Secret",
+    "Marvel: New Hero in New York",
+    "One Piece: Break the Blockade",
+    "Attack on Titan: The Wall Has Fallen",
+    "The Hunger Games: Sixty Seconds",
+    "Sherlock Holmes: The Stopped Clocks",
+    "Greek Myths: Into the Labyrinth",
+    "Dracula: Out Before Nightfall",
+)
+
 # `title` is in this list so that a rename found through `previous_titles` is
 # both detected by `_matches` and written by `_apply_scalars`.
 _SCALARS = ("title", "description", "prompt", "memory", "authors_note", "ai_instructions",

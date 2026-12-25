@@ -1,146 +1,183 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useParams } from 'react-router-dom'
+import { useBlocker, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../api'
-import { Field, StoryCardRow, downloadJSON, useBeginAdventure } from '../components'
-import { useDebouncedSave } from '../hooks/useDebouncedSave'
-import { useStoryCards } from '../hooks/useStoryCards'
+import { Field, StoryCardRow, downloadJSON, pickJSONFile, useToast } from '../components'
 import ArtPicker from '../ArtPicker'
 import SchemaEditor, { NpcEditor, addNpc } from '../SchemaEditor'
+
+const TEXT_FIELDS = ['title', 'description', 'prompt', 'memory', 'authors_note',
+  'ai_instructions', 'tags', 'image', 'icon']
+
+const schemaToText = (schema) => (schema ? JSON.stringify(schema, null, 2) : '')
+
+/** Returns the PATCH body that turns `saved` into `draft`, or null when they match. */
+function changesBetween(saved, draft) {
+  const patch = {}
+  for (const field of TEXT_FIELDS) {
+    if (draft[field] !== saved[field]) patch[field] = draft[field]
+  }
+  const differs = (a, b) => JSON.stringify(a) !== JSON.stringify(b)
+  if (differs(saved.stat_schema, draft.stat_schema)) patch.stat_schema = draft.stat_schema
+  const scriptIds = (s) => s.scripts.map((script) => script.id)
+  if (differs(scriptIds(saved), scriptIds(draft))) patch.script_ids = scriptIds(draft)
+  if (differs(saved.story_cards, draft.story_cards)) {
+    // A card added since the last save has a string id. The server assigns the
+    // real one.
+    patch.story_cards = draft.story_cards.map(({ id, type, name, keys, entry, notes }) => ({
+      id: typeof id === 'number' ? id : null, type, name, keys, entry, notes,
+    }))
+  }
+  return Object.keys(patch).length ? patch : null
+}
 
 export default function ScenarioEditor() {
   const { id } = useParams()
   const navigate = useNavigate()
+  const toast = useToast()
+  // `saved` is what the server holds and `scenario` is the draft on screen.
+  // Nothing reaches the server until Save.
+  const [saved, setSaved] = useState(null)
   const [scenario, setScenario] = useState(null)
   const [allScripts, setAllScripts] = useState([])
-  const [status, setStatus] = useState('')
-  // Raw text buffer for the stat_schema JSON editor + a live parse error.
+  const [saving, setSaving] = useState(false)
+  const [deleted, setDeleted] = useState(false)
+  // Raw text buffer for the stat_schema JSON editor + its parse error.
   const [schemaText, setSchemaText] = useState('')
   const [schemaError, setSchemaError] = useState('')
-  // Last successfully-parsed schema (drives the form editor + preview).
-  const [parsedSchema, setParsedSchema] = useState(null)
   const [schemaView, setSchemaView] = useState('form') // 'form' | 'json'
-  const debounceSave = useDebouncedSave()
+
+  const adopt = (s) => {
+    setSaved(s)
+    setScenario(s)
+    setSchemaText(schemaToText(s.stat_schema))
+    setSchemaError('')
+  }
 
   useEffect(() => {
     api.getScenario(id).then((s) => {
-      setScenario(s)
-      setSchemaText(s.stat_schema ? JSON.stringify(s.stat_schema, null, 2) : '')
-      setParsedSchema(s.stat_schema || null)
+      // Nobody owns a built-in story, so the server refuses edits to it.
+      if (s.is_public) navigate(`/scenarios/${id}`, { replace: true })
+      else adopt(s)
     }).catch(() => navigate('/scenarios'))
     api.listScripts().then(setAllScripts).catch(() => {})
   }, [id, navigate])
 
-  // A failed save stays on screen until the next one succeeds. The form
-  // already shows the edit, so a status that fades would let it pass unseen.
-  const saveFailed = (err) => setStatus(`Save failed: ${err.message}`)
+  const jsonPending = !!scenario && schemaText !== schemaToText(scenario.stat_schema)
+  const dirty = !!scenario && (jsonPending || changesBetween(saved, scenario) !== null)
 
-  const setField = (field, value) => {
-    const next = { ...scenario, [field]: value }
-    setScenario(next)
-    debounceSave(field, async () => {
-      try {
-        await api.updateScenario(id, { [field]: value })
-      } catch (err) {
-        saveFailed(err)
-        return
-      }
-      setStatus('Saved')
-      setTimeout(() => setStatus(''), 1500)
-    })
-  }
+  // Ask before leaving with unsaved edits. The blocker covers links inside the
+  // app, and `beforeunload` covers a reload or a closed tab.
+  const blocker = useBlocker(({ currentLocation, nextLocation }) =>
+    dirty && currentLocation.pathname !== nextLocation.pathname)
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return
+    if (confirm('Leave without saving? Your changes will be lost.')) blocker.proceed()
+    else blocker.reset()
+  }, [blocker])
+  useEffect(() => {
+    if (!dirty) return undefined
+    const warn = (e) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
 
-  // Several fields at once, in one PATCH — the art picker sets `image` and
-  // `icon` together (choosing one clears the other, and they must not race).
-  const setFields = (patch) => {
-    setScenario((prev) => ({ ...prev, ...patch }))
-    debounceSave('art', async () => {
-      try {
-        await api.updateScenario(id, patch)
-      } catch (err) {
-        saveFailed(err)
-        return
-      }
-      setStatus('Saved')
-      setTimeout(() => setStatus(''), 1500)
-    })
-  }
+  const setFields = (patch) => setScenario((prev) => ({ ...prev, ...patch }))
+  const setField = (field, value) => setFields({ [field]: value })
 
-  // JSON view: typing only updates the text buffer; nothing is parsed or saved
-  // until the user clicks Save (so a half-typed edit doesn't spam errors).
-  const onJsonText = (text) => {
-    setSchemaText(text)
-    if (schemaError) setSchemaError('')
-  }
-
-  // Parse the JSON box on demand: apply + save if valid, else show the error.
-  const commitJson = () => {
-    const trimmed = schemaText.trim()
-    if (!trimmed) {
-      setSchemaError('')
-      setParsedSchema(null)
-      saveSchema(null)
-      return
-    }
-    let parsed
+  // Parses the JSON box. Returns `{ schema }`, or null after showing the error.
+  const parseSchemaText = () => {
+    if (!schemaText.trim()) return { schema: null }
     try {
-      parsed = JSON.parse(trimmed)
+      const schema = JSON.parse(schemaText)
+      if (schema && typeof schema === 'object' && !Array.isArray(schema)) return { schema }
+      setSchemaError('The schema must be a JSON object (e.g. { "player": { … } }).')
     } catch (err) {
       setSchemaError(`Invalid JSON: ${err.message}`)
-      return
     }
-    if (typeof parsed !== 'object' || Array.isArray(parsed)) {
-      setSchemaError('The schema must be a JSON object (e.g. { "player": { … } }).')
-      return
-    }
-    setSchemaError('')
-    setParsedSchema(parsed)
-    setSchemaText(JSON.stringify(parsed, null, 2))  // normalize / pretty-print
-    saveSchema(parsed)
+    return null
   }
 
-  const saveSchema = async (parsed) => {
-    try {
-      await api.updateScenario(id, { stat_schema: parsed })
-    } catch (err) {
-      saveFailed(err)
-      return
-    }
-    setScenario((s) => ({ ...s, stat_schema: parsed }))
-    setStatus('Saved')
-    setTimeout(() => setStatus(''), 1500)
-  }
-
-  // Edits from the form editor: keep the JSON text in sync and save. An empty
-  // schema clears the RPG layer (null).
+  // Edits from the form editor keep the JSON text in sync. An empty schema
+  // clears the RPG layer (null).
   const applySchema = (next) => {
-    const cleaned = next && Object.keys(next).length ? next : null
-    setParsedSchema(cleaned)
-    setSchemaText(cleaned ? JSON.stringify(cleaned, null, 2) : '')
+    const schema = next && Object.keys(next).length ? next : null
+    setField('stat_schema', schema)
+    setSchemaText(schemaToText(schema))
     setSchemaError('')
-    debounceSave('stat_schema', () => saveSchema(cleaned))
+  }
+
+  const showForm = () => {
+    // The form shows the parsed schema, so typed JSON has to be valid first.
+    const parsed = parseSchemaText()
+    if (!parsed) return
+    if (jsonPending) applySchema(parsed.schema)
+    setSchemaView('form')
   }
 
   // NPCs live in the same stat_schema, but are edited in their own page
-  // section — so this is just the `npcs` slice of the same save path.
+  // section — so this is just the `npcs` slice of the same edit.
   const setNpcs = (npcs) => {
-    const next = { ...(parsedSchema || {}) }
+    const next = { ...(scenario.stat_schema || {}) }
     if (npcs && Object.keys(npcs).length) next.npcs = npcs
     else delete next.npcs
     applySchema(next)
   }
 
-  const { addCard, updateCard, deleteCard, exportCards, importCards } = useStoryCards(
-    scenario, setScenario, { scenario_id: Number(id) }, scenario?.title || 'scenario',
-  )
-
-  const toggleScript = async (scriptId) => {
-    const current = scenario.scripts.map((s) => s.id)
-    const next = current.includes(scriptId)
-      ? current.filter((sid) => sid !== scriptId)
-      : [...current, scriptId]
-    const updated = await api.updateScenario(id, { script_ids: next })
-    setScenario(updated)
+  const save = async () => {
+    let draft = scenario
+    if (jsonPending) {
+      const parsed = parseSchemaText()
+      if (!parsed) return toast('Not saved: fix the World State JSON first.', 'error')
+      draft = { ...scenario, stat_schema: parsed.schema }
+    }
+    setSaving(true)
+    try {
+      const patch = changesBetween(saved, draft)
+      adopt(patch ? await api.updateScenario(id, patch) : draft)
+      toast('Saved')
+    } catch (err) {
+      toast(`Not saved: ${err.message}`, 'error')
+    } finally {
+      setSaving(false)
+    }
   }
+
+  const setCards = (update) =>
+    setScenario((prev) => ({ ...prev, story_cards: update(prev.story_cards) }))
+  const addCard = () => setCards((cards) => [...cards, {
+    id: `new-${Math.random()}`, type: '', name: '', keys: '', entry: '', notes: '',
+  }])
+  const updateCard = (card) =>
+    setCards((cards) => cards.map((c) => (c.id === card.id ? card : c)))
+  const deleteCard = (cardId) => setCards((cards) => cards.filter((c) => c.id !== cardId))
+
+  const exportCards = async () => {
+    const cards = await api.exportStoryCards({ scenario_id: Number(id) })
+    downloadJSON(cards, `${saved.title.replace(/\W+/g, '-')}-cards.json`)
+  }
+
+  // Import saves at once, because the server is what reads the AI Dungeon card
+  // formats. The new cards go into both copies, so other edits stay unsaved.
+  const importCards = async () => {
+    try {
+      const parsed = await pickJSONFile()
+      const cards = Array.isArray(parsed) ? parsed : (parsed.cards || parsed.storyCards)
+      if (!Array.isArray(cards)) return toast('Expected a JSON array of story cards.', 'error')
+      const created = await api.importStoryCards({ scenario_id: Number(id), cards })
+      setSaved((prev) => ({ ...prev, story_cards: [...prev.story_cards, ...created] }))
+      setCards((current) => [...current, ...created])
+      toast(`Imported and saved ${created.length} cards.`)
+    } catch (err) {
+      toast(err.message, 'error')
+    }
+  }
+
+  const toggleScript = (script) => setScenario((prev) => ({
+    ...prev,
+    scripts: prev.scripts.some((s) => s.id === script.id)
+      ? prev.scripts.filter((s) => s.id !== script.id)
+      : [...prev.scripts, script],
+  }))
 
   const exportScenario = async () => {
     downloadJSON(await api.exportScenario(id), `${scenario.title.replace(/\W+/g, '-')}.json`)
@@ -148,41 +185,41 @@ export default function ScenarioEditor() {
 
   const deleteScenario = async () => {
     if (!confirm('Delete this scenario permanently?')) return
-    await api.deleteScenario(id)
-    navigate('/scenarios')
+    try {
+      await api.deleteScenario(id)
+    } catch (err) {
+      return toast(err.message, 'error')
+    }
+    // Drop the draft first, so the unsaved-changes prompt does not appear.
+    setScenario(null)
+    setDeleted(true)
   }
-
-  // The same start as the Play buttons on the scenario lists. Creating the
-  // adventure directly skipped the persona and ${Placeholder} questions, and
-  // a double click created two adventures.
-  const { start: startAdventure, modal: beginModal } = useBeginAdventure()
+  useEffect(() => {
+    if (deleted) navigate('/scenarios')
+  }, [deleted, navigate])
 
   if (!scenario) return null
-  // Shared demo scenarios (Phase 8) are visible to everyone but owned by no
-  // one; the backend rejects edits, so present them read-only.
-  const readOnly = !!scenario.is_public
+  const parsedSchema = scenario.stat_schema
 
   return (
     <div className="page">
-      <div className="page-header">
-        <h1>{readOnly ? 'Scenario (read-only)' : 'Edit Scenario'}</h1>
-        <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-          <span style={{ color: 'var(--text-dim)', fontSize: '0.85rem' }}>{status}</span>
-          <button onClick={exportScenario}>Export</button>
-          {!readOnly && <button className="danger" onClick={deleteScenario}>Delete</button>}
-          <button className="primary" onClick={(e) => startAdventure(e, Number(id))}>Play</button>
+      <div className="page-header editor-bar">
+        <h1>Edit Scenario</h1>
+        <div className="editor-actions">
+          <span className="dim" role="status">{dirty ? 'Unsaved' : 'Saved'}</span>
+          <button onClick={() => navigate(`/scenarios/${id}`)}>Back</button>
+          <button onClick={exportScenario} disabled={dirty}
+            title={dirty ? 'Save first. Export uses the saved version.' : undefined}>Export</button>
+          <button className="danger" onClick={deleteScenario}>Delete</button>
+          <button className="primary" onClick={save} disabled={!dirty || saving}>
+            {saving ? 'Saving…' : 'Save'}
+          </button>
         </div>
       </div>
 
-      {readOnly && (
-        <div className="demo-banner">
-          This is a shared demo scenario — it can’t be edited, but you can hit
-          <strong> Play</strong> to start your own adventure from it, or <strong>Export</strong> and
-          re-import it as your own copy.
-        </div>
-      )}
-
-      <fieldset disabled={readOnly} style={{ border: 'none', padding: 0, margin: 0, minWidth: 0 }}>
+      {/* Locked while a save is in flight. The response replaces the draft, so
+          anything typed in between would be lost. */}
+      <fieldset disabled={saving} style={{ border: 'none', padding: 0, margin: 0, minWidth: 0 }}>
       <Field label="Title" value={scenario.title} onChange={(v) => setField('title', v)} />
       <Field label="Description" value={scenario.description} onChange={(v) => setField('description', v)}
         textarea placeholder="Shown in the scenario list; not sent to the AI." />
@@ -190,7 +227,7 @@ export default function ScenarioEditor() {
         title={scenario.title}
         image={scenario.image}
         icon={scenario.icon}
-        disabled={readOnly}
+        disabled={saving}
         onChange={setFields}
       />
       <Field label="Opening Prompt" value={scenario.prompt} onChange={(v) => setField('prompt', v)}
@@ -206,8 +243,8 @@ export default function ScenarioEditor() {
       <div className="page-header" style={{ marginTop: 28 }}>
         <h2 style={{ margin: 0, fontFamily: 'Georgia, serif', fontSize: '1.2rem' }}>Story Cards</h2>
         <div style={{ display: 'flex', gap: 8 }}>
-          <button onClick={exportCards} disabled={scenario.story_cards.length === 0}>Export</button>
-          {!readOnly && <button onClick={importCards}>Import</button>}
+          <button onClick={exportCards} disabled={saved.story_cards.length === 0}>Export</button>
+          <button onClick={importCards}>Import</button>
           <button onClick={addCard}>+ Add Card</button>
         </div>
       </div>
@@ -225,7 +262,7 @@ export default function ScenarioEditor() {
         <h2 style={{ margin: 0, fontFamily: 'Georgia, serif', fontSize: '1.2rem' }}>World State (RPG)</h2>
         <div className="panel-toggles">
           <button type="button" className={schemaView === 'form' ? 'active' : ''}
-            onClick={() => setSchemaView('form')}>Editor</button>
+            onClick={showForm}>Editor</button>
           <button type="button" className={schemaView === 'json' ? 'active' : ''}
             onClick={() => setSchemaView('json')}>JSON</button>
         </div>
@@ -243,17 +280,16 @@ export default function ScenarioEditor() {
           <textarea
             className="schema-editor"
             value={schemaText}
-            onChange={(e) => onJsonText(e.target.value)}
+            onChange={(e) => { setSchemaText(e.target.value); setSchemaError('') }}
             rows={14}
             spellCheck={false}
             placeholder={'{\n  "player": { "hp": { "min": 0, "max": 100, "initial": 100 } },\n  "npcs": {\n    "gwen": { "name": "Gwen", "keys": "Gwen, ranger", "desc": "...",\n      "stats": { "trust": { "min": -100, "max": 100, "initial": 20 } } }\n  },\n  "flags": { "has_key": { "desc": "...", "initial": false } },\n  "milestones": { "goal": { "desc": "..." } }\n}'}
           />
           <div className="schema-json-actions">
-            <button type="button" className="primary" onClick={commitJson}>Save JSON</button>
             {schemaError
               ? <span className="schema-error">⚠ {schemaError}</span>
               : <span className="dim" style={{ fontSize: '0.8rem' }}>
-                  Edits apply when you click Save.
+                  Edits apply when you click Save at the top of the page.
                 </span>}
           </div>
           <SchemaPreview schema={parsedSchema} />
@@ -294,7 +330,7 @@ export default function ScenarioEditor() {
             <input
               type="checkbox"
               checked={scenario.scripts.some((att) => att.id === s.id)}
-              onChange={() => toggleScript(s.id)}
+              onChange={() => toggleScript(s)}
             />
             <span>{s.name}</span>
             <span className="dim">{s.description}</span>
@@ -302,7 +338,6 @@ export default function ScenarioEditor() {
         ))
       )}
       </fieldset>
-      {beginModal}
     </div>
   )
 }
