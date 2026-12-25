@@ -8,12 +8,14 @@ deletes seeded rows no file claims any more.
     python -m pytest tests/test_seed_sweep.py -v
 """
 import json
+from datetime import datetime
 
 
 import pytest
 
-from app import models, seed
+from app import models, seed, starter
 from app.database import Base, SessionLocal, engine
+from app.routers import scenarios
 
 
 @pytest.fixture()
@@ -153,3 +155,19 @@ def test_an_empty_seed_directory_deletes_nothing(db, seed_dir):
     seed.seed_public_scenarios(engine)
     db.expire_all()
     assert titles(db) == {"Alpha"}
+
+
+def test_the_featured_seeds_are_listed_first_in_order(db):
+    """Uses the shipped files, so a rename that misses one of the places that
+    match on title fails here."""
+    seed.seed_public_scenarios(engine)
+    # Make every other scenario newer than the featured ones.
+    db.query(models.Scenario).filter(
+        models.Scenario.title.notin_(seed.FEATURED_TITLES)
+    ).update({"updated_at": datetime(2100, 1, 1)})
+    db.commit()
+
+    listed = [s.title for s in scenarios.list_scenarios(db=db, user=None)]
+    assert listed[:len(seed.FEATURED_TITLES)] == list(seed.FEATURED_TITLES)
+    starter_file = json.loads(starter.STARTER_FILE.read_text(encoding="utf-8"))
+    assert starter_file["scenarioTitle"] == seed.FEATURED_TITLES[0]

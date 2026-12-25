@@ -103,7 +103,7 @@ class Scenario(Base):
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, onupdate=utcnow)
 
     story_cards: Mapped[list["StoryCard"]] = relationship(
-        back_populates="scenario", cascade="all, delete-orphan"
+        back_populates="scenario", cascade="all, delete-orphan", order_by="StoryCard.id"
     )
     adventures: Mapped[list["Adventure"]] = relationship(back_populates="scenario")
     scripts: Mapped[list["Script"]] = relationship(secondary=scenario_scripts)

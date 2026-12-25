@@ -128,7 +128,8 @@ _REDDIT_POST = re.compile(r"^(/r/[^/]+/comments/[^/]+)", re.IGNORECASE)
 # reports becomes OTHER, so the page list cannot be filled with junk and cannot
 # record which adventure someone is reading.
 KNOWN_ROUTES = {
-    "/", "/adventures", "/scenarios", "/scenarios/:id", "/play/:id",
+    "/", "/adventures", "/scenarios", "/scenarios/:id",
+    "/scenarios/:id/edit", "/play/:id",
     "/scripts", "/scripts/:id", "/settings", "/chat", "/analytics",
 }
 

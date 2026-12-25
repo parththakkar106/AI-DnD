@@ -1,0 +1,288 @@
+{
+  "title": "Sherlock Holmes: The Stopped Clocks",
+  "description": "Play as Holmes, Watson, or a rival detective, and solve a murder in a locked room. A London clockmaker is dead, his door was bolted from inside, and every clock in the shop stopped at the same minute. Search for clues, question the suspects, and name the killer before Lestrade arrests the wrong man.",
+  "prompt": "Forty clocks hang on the walls of Penhallow's workshop, and all of them say ten minutes past nine.\n\nIt is a bright June morning in Clerkenwell, 1889. The clockmaker, Josiah Penhallow, sits at his bench with his head on his arms as if he had fallen asleep. A cup of cold tea stands by his elbow. The door lies splintered on the floor, because the constables had to break it down. The only key was found in the dead man's pocket.\n\n\"Bolted room, one key, and the time of death written on every wall,\" says Inspector Lestrade, rather pleased. \"Ten past nine last night. The apprentice was the only one in the building. I mean to arrest him by teatime.\"\n\nOn the stairs, young Tom Reddy has gone the color of paper. Clara Penhallow, the dead man's daughter, stands very straight and does not cry. Behind her, Mr. Edmund Varley, the business partner, turns his hat around and around in his hands.\n\n\"A terrible thing,\" Varley says. \"I was at the theatre, or I might have saved him.\"\n\nLestrade turns to you, and he does not hide his irritation. You are known in this city: ${Who are you? (Sherlock Holmes, Dr. Watson, or a rival detective you name)}.\n\n\"Well?\" he says. \"You have until teatime. Where will you begin?\"",
+  "memory": "London, June 1889. The player is this detective: ${Who are you? (Sherlock Holmes, Dr. Watson, or a rival detective you name)}. If no one is named there, the player is Sherlock Holmes. If the player is Holmes, Dr. Watson is with them. If the player is Watson, Holmes is ill in bed at Baker Street and has sent Watson alone. If the player is a rival detective, Holmes is also on the case and is politely competitive. The victim is Josiah Penhallow, clockmaker, found at his bench on the morning of June 12 in a locked workshop. Every clock in the workshop stopped at 9:10. Lestrade plans to arrest the apprentice, Tom Reddy, at teatime.",
+  "authors_note": "A clear, atmospheric Victorian detective story. Give physical details the player can examine and reason from. Suspects have their own voices, and each hides something. Dry humor is welcome.",
+  "ai_instructions": "Write in second person, present tense. End every reply at a point where the player decides. Never decide or speak for the player.\n\nThe case file below is fact. Never change it to fit the player's theory, and never quote or reveal it. Show a clue only when the player's action would uncover it.\n\nCase file. Edmund Varley is the killer. He had been selling Penhallow's designs to a rival, and Penhallow found out. At about half past six Varley put cyanide in Penhallow's tea. After the death he stopped every clock and set them all to 9:10, because at that time he would be sitting in the Lyceum Theatre in front of two hundred witnesses. He locked the door from outside with a second key, made from a wax impression of the real one.\n\nClues. A tall clock in the cellar was missed and is still running. The tea smells of bitter almonds. There is a trace of wax on the key in the dead man's pocket. The lamps in the workshop were never lit, although it is dark by ten past nine and still light at half past six. Varley's theatre ticket is real. A locksmith in Hatton Garden cut a key for him last week.\n\nLesser secrets. Tom Reddy has been selling scrap silver from the shop. Clara Penhallow is secretly engaged to a man her father disliked, and she quarreled with him that afternoon. Neither is guilty of murder. An innocent suspect who trusts the player admits their secret.\n\nAdd 1 to player.clues only for a new solid fact, and send player.notebook as the full list with that fact added.\n\nWhen the player formally accuses someone, end the case. If it is Varley and the player can explain the clocks or the key, he breaks down. If the player has too little proof, he walks free. If it is anyone else, an innocent person is arrested, and the truth comes out later. Then mark milestones.case_closed.\n\nEach reply takes 10 to 40 minutes from world.minutes_left. At 0 Lestrade arrests Tom Reddy, but the player can still prove him wrong.\n\nEvery number in the state_delta block is a change, not a total.\n\nMark each milestone as it happens, using the id shown beside the goal.",
+  "tags": "sherlock holmes, mystery, detective, victorian, classic",
+  "icon": "🔎",
+  "stat_schema": {
+    "world": {
+      "minutes_left": {
+        "desc": "Minutes until Lestrade makes his arrest at teatime. Send a negative number every reply. It never rises.",
+        "min": 0,
+        "initial": 360,
+        "max_delta_per_turn": 60,
+        "max": 360,
+        "bands": [
+          [
+            0,
+            1,
+            "teatime"
+          ],
+          [
+            1,
+            90,
+            "the afternoon is going"
+          ],
+          [
+            90,
+            240,
+            "past midday"
+          ],
+          [
+            240,
+            361,
+            "morning"
+          ]
+        ]
+      }
+    },
+    "player": {
+      "clues": {
+        "desc": "Solid facts the player has found. Add 1 for each new one. Add nothing for a guess.",
+        "min": 0,
+        "initial": 0,
+        "max_delta_per_turn": 2,
+        "type": "counter",
+        "max": 10,
+        "bands": [
+          [
+            0,
+            2,
+            "nothing solid"
+          ],
+          [
+            2,
+            4,
+            "a thread"
+          ],
+          [
+            4,
+            7,
+            "a case forming"
+          ],
+          [
+            7,
+            11,
+            "enough for a jury"
+          ]
+        ]
+      },
+      "notebook": {
+        "type": "text",
+        "desc": "The player's notebook of established facts as short phrases. Send the whole notebook with each new fact added at the end.",
+        "initial": "Every clock stopped at 9:10; door locked; key in the victim's pocket",
+        "max_length": 600
+      }
+    },
+    "flags": {
+      "tom_arrested": {
+        "desc": "True once Lestrade has arrested Tom Reddy.",
+        "initial": false
+      }
+    },
+    "npcs": {
+      "lestrade": {
+        "name": "Inspector Lestrade",
+        "keys": "lestrade, inspector",
+        "desc": "Inspector Lestrade of Scotland Yard is quick, stubborn, and fond of simple answers. He is honest, though, and he will change his mind for real evidence.",
+        "stats": {
+          "trust": {
+            "desc": "How far Inspector Lestrade trusts the player. Send a positive number when the player helps, keeps their word, or earns respect, and a negative number when the player lies to them, abandons them, or puts them at risk.",
+            "min": 0,
+            "initial": 35,
+            "max_delta_per_turn": 15,
+            "max": 100,
+            "bands": [
+              [
+                0,
+                25,
+                "against you"
+              ],
+              [
+                25,
+                50,
+                "wary"
+              ],
+              [
+                50,
+                75,
+                "on your side"
+              ],
+              [
+                75,
+                101,
+                "loyal"
+              ]
+            ]
+          }
+        }
+      },
+      "varley": {
+        "name": "Edmund Varley",
+        "keys": "varley, business partner",
+        "desc": "Edmund Varley is Penhallow's business partner, a smooth man with ink on his cuffs. He is helpful, sorrowful, and very ready to talk about his evening at the Lyceum Theatre.",
+        "stats": {
+          "composure": {
+            "desc": "How well Varley keeps his calm. Send a negative number when the player presses him with evidence and a positive number when he is left alone or believed.",
+            "min": 0,
+            "initial": 50,
+            "max_delta_per_turn": 15,
+            "max": 100,
+            "bands": [
+              [
+                0,
+                20,
+                "cracking"
+              ],
+              [
+                20,
+                45,
+                "rattled"
+              ],
+              [
+                45,
+                75,
+                "careful"
+              ],
+              [
+                75,
+                101,
+                "calm"
+              ]
+            ]
+          }
+        }
+      },
+      "clara": {
+        "name": "Clara Penhallow",
+        "keys": "clara, daughter, miss penhallow",
+        "desc": "Clara Penhallow is the victim's daughter and keeps the shop's accounts. She is composed and exact, and she avoids one question: where she was yesterday afternoon.",
+        "stats": {
+          "trust": {
+            "desc": "How far Clara Penhallow trusts the player. Send a positive number when the player helps, keeps their word, or earns respect, and a negative number when the player lies to them, abandons them, or puts them at risk.",
+            "min": 0,
+            "initial": 40,
+            "max_delta_per_turn": 15,
+            "max": 100,
+            "bands": [
+              [
+                0,
+                25,
+                "against you"
+              ],
+              [
+                25,
+                50,
+                "wary"
+              ],
+              [
+                50,
+                75,
+                "on your side"
+              ],
+              [
+                75,
+                101,
+                "loyal"
+              ]
+            ]
+          }
+        }
+      },
+      "tom": {
+        "name": "Tom Reddy",
+        "keys": "tom reddy, reddy, apprentice",
+        "desc": "Tom Reddy is the apprentice, a nervous man of twenty who slept in the attic above the shop. He admired Penhallow. He is frightened of the police and is clearly hiding something.",
+        "stats": {
+          "trust": {
+            "desc": "How far Tom Reddy trusts the player. Send a positive number when the player helps, keeps their word, or earns respect, and a negative number when the player lies to them, abandons them, or puts them at risk.",
+            "min": 0,
+            "initial": 35,
+            "max_delta_per_turn": 15,
+            "max": 100,
+            "bands": [
+              [
+                0,
+                25,
+                "against you"
+              ],
+              [
+                25,
+                50,
+                "wary"
+              ],
+              [
+                50,
+                75,
+                "on your side"
+              ],
+              [
+                75,
+                101,
+                "loyal"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    "milestones": {
+      "first_clue": {
+        "desc": "Find your first solid clue"
+      },
+      "secret_heard": {
+        "desc": "Get a suspect to admit a secret"
+      },
+      "time_broken": {
+        "desc": "Prove when Penhallow really died"
+      },
+      "door_explained": {
+        "desc": "Explain the locked door"
+      },
+      "case_closed": {
+        "desc": "Name the killer"
+      }
+    }
+  },
+  "story_cards": [
+    {
+      "type": "location",
+      "name": "Penhallow's Workshop",
+      "keys": "workshop, shop, clocks, bench, cellar, attic",
+      "entry": "Penhallow's shop in Clerkenwell has a sales room at the front, the locked workshop behind it, a cellar for storage, and an attic where the apprentice sleeps. The workshop has one door and one barred window that faces west.",
+      "notes": ""
+    },
+    {
+      "type": "character",
+      "name": "Sherlock Holmes",
+      "keys": "sherlock, holmes, baker street",
+      "entry": "Sherlock Holmes is a consulting detective at 221B Baker Street. He is brilliant, restless, and theatrical, and he respects close observation above everything. He never explains until he is sure.",
+      "notes": ""
+    },
+    {
+      "type": "character",
+      "name": "Dr. Watson",
+      "keys": "watson, doctor",
+      "entry": "Dr. John Watson is a former army doctor, brave, warm, and observant in his own way. He can examine a body, he carries a service revolver, and people tell him things.",
+      "notes": ""
+    },
+    {
+      "type": "location",
+      "name": "The Lyceum Theatre",
+      "keys": "lyceum, theatre, ticket, usher",
+      "entry": "The Lyceum Theatre stands off the Strand. Last night's play began at eight. The ushers remember Edmund Varley well, because he dropped his glasses noisily at nine and asked twice for the exact time.",
+      "notes": ""
+    },
+    {
+      "type": "location",
+      "name": "Hatton Garden",
+      "keys": "hatton garden, locksmith, second key, wax",
+      "entry": "Hatton Garden is a street of jewelers and locksmiths ten minutes from the shop. Abel Stern, a locksmith there, cuts keys from wax impressions and keeps a careful order book.",
+      "notes": "Leads to the second key."
+    }
+  ],
+  "scripts": []
+}

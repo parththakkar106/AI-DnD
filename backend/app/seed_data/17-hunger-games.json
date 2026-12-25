@@ -1,0 +1,291 @@
+{
+  "title": "The Hunger Games: Sixty Seconds",
+  "description": "Survive the arena, win over the sponsors, and decide who you can trust. You're the tribute from District 12, Haymitch is your mentor, and the countdown has started. Run for the weapons or disappear into the trees. Make alliances, set traps, and put on a show, because everyone is watching.",
+  "prompt": "Sixty. The number hangs in the air above the golden horn, and a voice counts it down. You stand on a metal plate with twenty-three others in a wide ring. If you step off early, the mines will kill you.\n\nFifty-one. The arena is a drowned valley. There is a pine forest behind you, a lake of black water to your left, and an old stone dam at the far end with mist pouring over it. In the middle is the Cornucopia, heaped with weapons, food, and packs. An orange backpack lies only ten meters from your feet.\n\nForty. \"Don't go for the horn,\" Haymitch told you last night, almost sober. \"Find water. Find high ground. And give them a reason to like you.\" You have one thing nobody else here has. You scored a nine in training for it: ${Your best skill (for example, archery, climbing, or making traps, or invent one)}.\n\nTwenty-eight. Two plates to your right, Cassia Vane of District 2 is looking at you and smiling. Three plates to your left, a big man from District 11 named Rook catches your eye. He tips his head very slightly toward the trees.\n\nTen. Nine. Eight.\n\nSomewhere above you, a camera turns to your face.\n\nThe gong is about to sound. What do you do?",
+  "memory": "The player is the tribute from District 12 in a special year of the Hunger Games in which every tribute is an adult volunteer or an adult chosen by lot. All 24 tributes are over 18. The player's best skill: ${Your best skill (for example, archery, climbing, or making traps, or invent one)}. If none is named there, it is making traps. Haymitch Abernathy is the player's mentor and arranges gifts from sponsors. The arena is a drowned valley with a pine forest, a black lake, and an old dam. The dam opens every night at midnight and floods the low ground. Cassia Vane of District 2 leads the Career pack of five. Rook of District 11 wants an alliance.",
+  "authors_note": "Tense, close, and human. Hunger, cold, and trust matter as much as weapons. The Capitol's cheerfulness is chilling. Deaths are quick and never gory, and each one matters.",
+  "ai_instructions": "Write in second person, present tense. End every reply at a point where the player decides. Never decide or speak for the player.\n\nEvery tribute is an adult. Keep violence brief and without gory detail.\n\nTributes act on their own. Some die far away from the player: a cannon sounds, and world.tributes_left falls. Lower it by 5 to 9 across the first fight at the horn, then by 0 to 2 in a normal reply.\n\nSponsors reward courage, kindness, cleverness, and a good show. When player.sponsors is 40 or more and the player badly needs something, Haymitch may send one gift by silver parachute with a short note. Lower player.sponsors by 20 when he does.\n\nFood and water run down. When something is eaten, lost, or found, send player.supplies as the full new list.\n\nThe Gamemakers dislike a quiet day. When nothing has happened for a few replies, they push the tributes together with fog, fire, or animals. Give a fair warning first.\n\nNever reveal the midnight flood before the first night, but let careful players notice waterlines on the trees.\n\nEvery number in the state_delta block is a change, not a total.\n\nMark each milestone as it happens, using the id shown beside the goal.",
+  "tags": "hunger games, survival, dystopia, action, fan story",
+  "icon": "🏹",
+  "stat_schema": {
+    "world": {
+      "tributes_left": {
+        "desc": "Tributes still alive, including the player. Send a negative number for each death. It never rises.",
+        "min": 0,
+        "initial": 24,
+        "max_delta_per_turn": 9,
+        "max": 24,
+        "bands": [
+          [
+            0,
+            2,
+            "victor"
+          ],
+          [
+            2,
+            6,
+            "the final few"
+          ],
+          [
+            6,
+            13,
+            "halfway"
+          ],
+          [
+            13,
+            25,
+            "a crowded arena"
+          ]
+        ]
+      },
+      "day": {
+        "desc": "Which day of the Games it is. Add 1 at each dawn.",
+        "min": 1,
+        "initial": 1,
+        "max_delta_per_turn": 1,
+        "type": "counter"
+      }
+    },
+    "player": {
+      "hp": {
+        "desc": "The player's health. Send a negative number for wounds and a positive number for rest or treatment. Medicine from a sponsor counts as treatment.",
+        "min": 0,
+        "initial": 40,
+        "max_delta_per_turn": 20,
+        "max": 40,
+        "bands": [
+          [
+            0,
+            1,
+            "down"
+          ],
+          [
+            1,
+            12,
+            "badly hurt"
+          ],
+          [
+            12,
+            28,
+            "hurt"
+          ],
+          [
+            28,
+            41,
+            "unhurt"
+          ]
+        ]
+      },
+      "sponsors": {
+        "desc": "How much the audience likes the player. Send a positive number for courage, kindness, or a good show and a negative number for cruelty, dullness, or a gift received.",
+        "min": 0,
+        "initial": 10,
+        "max_delta_per_turn": 20,
+        "max": 100,
+        "bands": [
+          [
+            0,
+            20,
+            "ignored"
+          ],
+          [
+            20,
+            40,
+            "noticed"
+          ],
+          [
+            40,
+            70,
+            "popular"
+          ],
+          [
+            70,
+            101,
+            "the favorite"
+          ]
+        ]
+      },
+      "supplies": {
+        "type": "text",
+        "desc": "What the player carries. Send the full new list when it changes.",
+        "initial": "nothing but the clothes they stand in",
+        "max_length": 220
+      }
+    },
+    "flags": {
+      "allied_with_rook": {
+        "desc": "True while Rook and the player are working together.",
+        "initial": false
+      },
+      "hunted": {
+        "desc": "True while the Career pack is tracking the player.",
+        "initial": false
+      }
+    },
+    "npcs": {
+      "rook": {
+        "name": "Rook",
+        "keys": "rook, district 11",
+        "desc": "Rook is the tribute from District 11, a quiet orchard foreman of thirty with huge hands. He can climb, find food, and move without a sound. He has a daughter at home, and he will not kill anyone who is asleep.",
+        "stats": {
+          "trust": {
+            "desc": "How far Rook trusts the player. Send a positive number when the player helps, keeps their word, or earns respect, and a negative number when the player lies to them, abandons them, or puts them at risk.",
+            "min": 0,
+            "initial": 45,
+            "max_delta_per_turn": 15,
+            "max": 100,
+            "bands": [
+              [
+                0,
+                25,
+                "against you"
+              ],
+              [
+                25,
+                50,
+                "wary"
+              ],
+              [
+                50,
+                75,
+                "on your side"
+              ],
+              [
+                75,
+                101,
+                "loyal"
+              ]
+            ]
+          }
+        }
+      },
+      "cassia": {
+        "name": "Cassia Vane",
+        "keys": "cassia, vane, careers, career pack",
+        "desc": "Cassia Vane of District 2 leads the Career pack. She has trained for this her whole life and throws knives beautifully. She is starting to suspect that winning will not feel the way she was promised.",
+        "stats": {
+          "trust": {
+            "desc": "How far Cassia Vane trusts the player. Send a positive number when the player helps, keeps their word, or earns respect, and a negative number when the player lies to them, abandons them, or puts them at risk.",
+            "min": 0,
+            "initial": 10,
+            "max_delta_per_turn": 15,
+            "max": 100,
+            "bands": [
+              [
+                0,
+                25,
+                "against you"
+              ],
+              [
+                25,
+                50,
+                "wary"
+              ],
+              [
+                50,
+                75,
+                "on your side"
+              ],
+              [
+                75,
+                101,
+                "loyal"
+              ]
+            ]
+          }
+        }
+      },
+      "haymitch": {
+        "name": "Haymitch Abernathy",
+        "keys": "haymitch, parachute, sponsor",
+        "desc": "Haymitch Abernathy is the only living victor from District 12 and the player's mentor. He drinks, insults everyone, and sees the whole board. Outside the arena, he can speak only through the gifts he sends.",
+        "stats": {
+          "trust": {
+            "desc": "How far Haymitch Abernathy trusts the player. Send a positive number when the player helps, keeps their word, or earns respect, and a negative number when the player lies to them, abandons them, or puts them at risk.",
+            "min": 0,
+            "initial": 50,
+            "max_delta_per_turn": 15,
+            "max": 100,
+            "bands": [
+              [
+                0,
+                25,
+                "against you"
+              ],
+              [
+                25,
+                50,
+                "wary"
+              ],
+              [
+                50,
+                75,
+                "on your side"
+              ],
+              [
+                75,
+                101,
+                "loyal"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    "milestones": {
+      "survived_start": {
+        "desc": "Survive the first minute"
+      },
+      "ally": {
+        "desc": "Make an alliance"
+      },
+      "sponsor_gift": {
+        "desc": "Earn a gift from the sponsors"
+      },
+      "outlast_careers": {
+        "desc": "Outwit the Career pack"
+      },
+      "ending": {
+        "desc": "Win the Games, or find another way out"
+      }
+    }
+  },
+  "story_cards": [
+    {
+      "type": "location",
+      "name": "The Cornucopia",
+      "keys": "cornucopia, golden horn, weapons, the horn",
+      "entry": "The Cornucopia is a golden horn in the middle of the starting ring. The best weapons are deep inside it, and smaller packs lie farther out. The Careers will take it and use it as their camp.",
+      "notes": ""
+    },
+    {
+      "type": "location",
+      "name": "The Drowned Valley",
+      "keys": "arena, valley, forest, lake, waterline",
+      "entry": "The arena is a valley with pine forest on both slopes and a cold black lake in the bottom. Old waterlines stain the tree trunks well above head height. The ridge caves are dry but exposed.",
+      "notes": ""
+    },
+    {
+      "type": "location",
+      "name": "The Dam",
+      "keys": "dam, flood, midnight, control room",
+      "entry": "The dam closes the north end of the valley. Its gates open at midnight and flood the low ground until dawn. A rusted service door leads to a control room that the Gamemakers think nobody will reach.",
+      "notes": "The way to an unexpected ending."
+    },
+    {
+      "type": "lore",
+      "name": "The Sky at Night",
+      "keys": "night, cannon, anthem, faces",
+      "entry": "A cannon sounds for each death. Every night after sunset, the anthem plays and the faces of the day's dead appear in the sky.",
+      "notes": ""
+    },
+    {
+      "type": "lore",
+      "name": "The Broadcast",
+      "keys": "camera, caesar, audience, capitol",
+      "entry": "Every moment is shown live across Panem. Caesar Flickerman hosts, and the audience loves a story: an alliance, a promise, a brave rescue. The Capitol fears anything that makes the districts feel united.",
+      "notes": ""
+    }
+  ],
+  "scripts": []
+}

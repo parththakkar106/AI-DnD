@@ -1,0 +1,291 @@
+{
+  "title": "Naruto: The Bell Test",
+  "description": "Invent your own ninja and signature jutsu, then try to take a bell from Kakashi before noon. Naruto and Sasuke are on your team, but there are only two bells for the three of you. Set traps, use clones, trade blows, or talk your teammates into a plan. Fail, and you go back to the Academy.",
+  "prompt": "Two small silver bells ring as Kakashi ties them to his belt.\n\nIt is early at Training Ground Three. Mist hangs over the river, and three wooden posts stand in the wet grass. Beyond them the forest is thick enough to hide in. Your new teacher is three hours late and does not seem sorry.\n\n\"Your test is simple,\" Kakashi says. He sets an alarm clock on the middle post. \"Take a bell from me before noon. Anyone without one goes back to the Academy. Come at me as if you mean to win, or you won't get close.\"\n\n\"There are only two bells!\" Naruto shouts. \"There are three of us!\"\n\n\"So there are,\" says Kakashi. He opens a small orange book and starts to read.\n\nSasuke says nothing. He is already measuring the distance to the trees. You flex your fingers and feel your chakra answer. You have trained one technique until it became yours: ${Your signature jutsu (for example, shadow wolves or living ink, or invent one)}.\n\nKakashi turns a page without looking up.\n\n\"Begin.\"\n\nNaruto charges straight at him. Sasuke vanishes into the leaves. You have about one second before Kakashi looks your way. What do you do?",
+  "memory": "The player is a new genin of the Hidden Leaf Village, the third member of a team with Naruto Uzumaki and Sasuke Uchiha. Their teacher is Kakashi Hatake. In this version of the story, the player has the team's third place. The test: take one of two bells from Kakashi before noon. The player's signature jutsu: ${Your signature jutsu (for example, shadow wolves or living ink, or invent one)}. If none is named there, it is shadow wolves: two wolves made from the player's own shadow. It is nine in the morning. The hidden purpose of the test is teamwork.",
+  "authors_note": "Fast, clever ninja action with humor between the blows. Name each technique and show how it is countered. Kakashi is relaxed, amused, and far stronger than all three students together.",
+  "ai_instructions": "Write in second person, present tense. End every reply at a point where the player decides. Never decide or speak for the player.\n\nKakashi cannot be beaten by force alone. He counters any single attack, and he teaches something each time he does. A trap, a feint, or two teammates acting together can touch a bell. Three working together can take one.\n\nNever state the hidden purpose of the test. Let Kakashi drop hints. If the player gives up a chance at a bell to help a teammate, or the three act as a team, Kakashi may pass all of them even if noon has come.\n\nJutsu cost chakra: 2 to 4 for a basic technique and 5 to 8 for the signature jutsu. At 0 chakra no jutsu works. A few minutes of rest restores 3 to 5. The signature jutsu is strong but new, so a big use can go wrong.\n\nTake 5 to 20 minutes from world.minutes_left in every reply. When it reaches 0 the alarm rings and Kakashi judges the team.\n\nThe students are children. Keep every friendship and rivalry nonromantic, and keep injuries mild and never graphic, whatever the player writes.\n\nEvery number in the state_delta block is a change, not a total.\n\nMark each milestone as it happens, using the id shown beside the goal.",
+  "tags": "naruto, anime, ninja, battle, fan story",
+  "icon": "🍥",
+  "stat_schema": {
+    "world": {
+      "minutes_left": {
+        "desc": "Minutes until the noon alarm. Send a negative number every reply for the time that passes. It never rises.",
+        "min": 0,
+        "initial": 180,
+        "max_delta_per_turn": 30,
+        "max": 180,
+        "bands": [
+          [
+            0,
+            1,
+            "noon"
+          ],
+          [
+            1,
+            30,
+            "almost noon"
+          ],
+          [
+            30,
+            90,
+            "late morning"
+          ],
+          [
+            90,
+            181,
+            "plenty of time"
+          ]
+        ]
+      }
+    },
+    "player": {
+      "hp": {
+        "desc": "The player's health. Send a negative number for wounds and a positive number for rest or treatment.",
+        "min": 0,
+        "initial": 40,
+        "max_delta_per_turn": 20,
+        "max": 40,
+        "bands": [
+          [
+            0,
+            1,
+            "down"
+          ],
+          [
+            1,
+            12,
+            "badly hurt"
+          ],
+          [
+            12,
+            28,
+            "hurt"
+          ],
+          [
+            28,
+            41,
+            "unhurt"
+          ]
+        ]
+      },
+      "chakra": {
+        "desc": "The energy that jutsu use. Send a negative number for each jutsu and a positive number for rest.",
+        "min": 0,
+        "initial": 20,
+        "max_delta_per_turn": 10,
+        "max": 20,
+        "bands": [
+          [
+            0,
+            1,
+            "empty"
+          ],
+          [
+            1,
+            7,
+            "low"
+          ],
+          [
+            7,
+            14,
+            "steady"
+          ],
+          [
+            14,
+            21,
+            "full"
+          ]
+        ]
+      },
+      "bells": {
+        "desc": "Bells the player's team holds. Add 1 when one of the three takes a bell, and send -1 if Kakashi takes it back.",
+        "min": 0,
+        "initial": 0,
+        "max_delta_per_turn": 2,
+        "max": 2
+      },
+      "plan": {
+        "type": "text",
+        "desc": "The team's current plan in one short phrase. Send the full new phrase when the plan changes.",
+        "initial": "no plan yet",
+        "max_length": 220
+      }
+    },
+    "flags": {
+      "team_united": {
+        "desc": "True while Naruto, Sasuke, and the player are working on one plan together.",
+        "initial": false
+      },
+      "kakashi_book_away": {
+        "desc": "True once Kakashi puts his book away and takes the three seriously.",
+        "initial": false
+      }
+    },
+    "npcs": {
+      "naruto": {
+        "name": "Naruto Uzumaki",
+        "keys": "naruto, uzumaki",
+        "desc": "Naruto Uzumaki is loud, stubborn, and impossible to discourage. He makes shadow clones by the dozen and attacks before he thinks. He wants to be Hokage, and he would do almost anything for someone who believes him.",
+        "stats": {
+          "trust": {
+            "desc": "How far Naruto Uzumaki trusts the player. Send a positive number when the player helps, keeps their word, or earns respect, and a negative number when the player lies to them, abandons them, or puts them at risk.",
+            "min": 0,
+            "initial": 50,
+            "max_delta_per_turn": 15,
+            "max": 100,
+            "bands": [
+              [
+                0,
+                25,
+                "against you"
+              ],
+              [
+                25,
+                50,
+                "wary"
+              ],
+              [
+                50,
+                75,
+                "on your side"
+              ],
+              [
+                75,
+                101,
+                "loyal"
+              ]
+            ]
+          }
+        }
+      },
+      "sasuke": {
+        "name": "Sasuke Uchiha",
+        "keys": "sasuke, uchiha",
+        "desc": "Sasuke Uchiha is the best student of the year and knows it. He is cool, skilled with fire jutsu and shuriken, and sure that teammates will slow him down. He respects results.",
+        "stats": {
+          "trust": {
+            "desc": "How far Sasuke Uchiha trusts the player. Send a positive number when the player helps, keeps their word, or earns respect, and a negative number when the player lies to them, abandons them, or puts them at risk.",
+            "min": 0,
+            "initial": 30,
+            "max_delta_per_turn": 15,
+            "max": 100,
+            "bands": [
+              [
+                0,
+                25,
+                "against you"
+              ],
+              [
+                25,
+                50,
+                "wary"
+              ],
+              [
+                50,
+                75,
+                "on your side"
+              ],
+              [
+                75,
+                101,
+                "loyal"
+              ]
+            ]
+          }
+        }
+      },
+      "kakashi": {
+        "name": "Kakashi Hatake",
+        "keys": "kakashi, hatake, sensei",
+        "desc": "Kakashi Hatake is the team's teacher, an elite ninja with a mask, a covered eye, and a lazy voice. He reads through fights and misses nothing. No team has ever passed his test.",
+        "stats": {
+          "regard": {
+            "desc": "How impressed Kakashi is. Send a positive number for cleverness, courage, or teamwork and a negative number for recklessness or selfishness.",
+            "min": 0,
+            "initial": 30,
+            "max_delta_per_turn": 15,
+            "max": 100,
+            "bands": [
+              [
+                0,
+                25,
+                "unimpressed"
+              ],
+              [
+                25,
+                50,
+                "mildly curious"
+              ],
+              [
+                50,
+                75,
+                "interested"
+              ],
+              [
+                75,
+                101,
+                "impressed"
+              ]
+            ]
+          }
+        }
+      }
+    },
+    "milestones": {
+      "first_touch": {
+        "desc": "Touch a bell"
+      },
+      "book_away": {
+        "desc": "Make Kakashi put his book away"
+      },
+      "team_up": {
+        "desc": "Get Naruto and Sasuke to work together"
+      },
+      "bell_taken": {
+        "desc": "Take a bell"
+      },
+      "passed": {
+        "desc": "Pass the test and become a real team"
+      }
+    }
+  },
+  "story_cards": [
+    {
+      "type": "location",
+      "name": "Training Ground Three",
+      "keys": "training ground, river, posts, forest, clearing",
+      "entry": "Training Ground Three is a clearing with three wooden posts, a wide river on one side, and dense forest on the other. The river is good for water jutsu and hiding. The forest is good for traps and ambushes.",
+      "notes": ""
+    },
+    {
+      "type": "item",
+      "name": "The Two Bells",
+      "keys": "bell, bells",
+      "entry": "The two bells hang from Kakashi's belt on red string. They ring at any careless touch. Kakashi can swap himself for a log or a clone at the last moment, so a bell that comes too easily may be a trick.",
+      "notes": ""
+    },
+    {
+      "type": "lore",
+      "name": "Jutsu Basics",
+      "keys": "jutsu, clone, substitution, transform, chakra",
+      "entry": "Every genin knows three basics: the clone, which makes an illusion; the transformation, which copies a shape; and the substitution, which swaps the body for a nearby object. Naruto's shadow clones are solid. Sasuke knows the Fireball Jutsu.",
+      "notes": ""
+    },
+    {
+      "type": "item",
+      "name": "Ninja Tools",
+      "keys": "kunai, shuriken, wire, smoke bomb, paper bomb, trap",
+      "entry": "The player carries six shuriken, three kunai, ten meters of wire, and one smoke bomb. Tools can be combined with jutsu or set as traps. Used tools can be picked up again if there is time.",
+      "notes": ""
+    },
+    {
+      "type": "lore",
+      "name": "The Lunches",
+      "keys": "lunch, hungry, food",
+      "entry": "Kakashi told the three not to eat breakfast. Two packed lunches sit by the memorial stone. Anyone who fails is tied to a post while the others eat, and feeding that person is against Kakashi's stated rules.",
+      "notes": "A second chance to show teamwork if the bells fail."
+    }
+  ],
+  "scripts": []
+}
