@@ -169,6 +169,8 @@ def test_purge_drops_only_rows_past_the_horizon(db):
     ("/wp-admin", "(other)"),
     ("/play/../../etc", "(other)"),
     ("", "/"),
+    ("/guide", "/guide"),
+    ("/guide/story-cards", "/guide"),
 ])
 def test_route_normalization(path, expected):
     assert analytics.normalize_route(path) == expected

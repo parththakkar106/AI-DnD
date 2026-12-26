@@ -25,4 +25,5 @@
 @import './styles/chat.css';          /* the AI Chat scratchpad */
 @import './styles/tree-map.css';      /* the branch map overlay */
 @import './styles/analytics.css';     /* the visitor dashboard */
+@import './styles/guide.css';         /* the Detailed Guide */
 @import './styles/responsive.css';    /* narrow screens, 720px and below */

@@ -1,0 +1,103 @@
+/* ---------- Detailed Guide ---------- */
+
+.guide { max-width: 1080px; line-height: 1.65; }
+.guide-lede { margin: 0 0 22px; color: var(--text-dim); max-width: 68ch; }
+.guide code {
+  padding: 1px 5px;
+  background: var(--bg-input);
+  border-radius: 4px;
+  font-size: 0.86rem;
+  overflow-wrap: break-word;
+}
+
+/* The topic lists: the contents page and the sidebar. */
+.guide-index ul, .guide-side ul { list-style: none; margin: 0; padding: 0; }
+.guide-index h2, .guide-side h2 {
+  margin: 26px 0 10px;
+  font-family: var(--font-display);
+  font-size: 0.92rem;
+  color: var(--accent);
+}
+.guide-index ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px 28px; }
+.guide-index li p { margin: 2px 0 0; color: var(--text-dim); font-size: 0.88rem; line-height: 1.5; }
+
+.guide-layout { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 44px; }
+.guide-side {
+  position: sticky;
+  top: 56px;
+  align-self: start;
+  /* The page padding adds 28px above the sidebar before the page scrolls. */
+  max-height: calc(100dvh - 84px);
+  overflow-y: auto;
+  padding: 4px 8px 24px 4px;
+}
+.guide-side h2 { margin: 20px 0 4px; font-size: 0.8rem; }
+.guide-side a {
+  display: block;
+  padding: 4px 10px;
+  border-left: 2px solid var(--border);
+  color: var(--text-dim);
+  font-size: 0.86rem;
+  line-height: 1.4;
+}
+.guide-side a:hover { color: var(--text); }
+.guide-side a.active { color: var(--accent-bright); border-left-color: var(--accent); }
+
+.guide-topic { max-width: 740px; }
+.guide-topic h1 {
+  margin: 0 0 6px;
+  font-family: var(--font-display);
+  font-size: 1.55rem;
+  line-height: 1.3;
+  color: var(--accent-bright);
+  text-wrap: balance;
+}
+.guide-topic h2 { margin: 32px 0 8px; font-size: 1.12rem; }
+.guide-topic li { margin-bottom: 6px; }
+.guide-topic a { text-decoration: underline; text-underline-offset: 3px; }
+.guide-back { display: none; }
+
+.guide-table { overflow-x: auto; margin: 18px 0; }
+.guide-table table { width: 100%; border-collapse: collapse; font-size: 0.9rem; line-height: 1.5; }
+.guide-table th, .guide-table td {
+  padding: 9px 14px 9px 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+.guide-table th { color: var(--text-dim); font-size: 0.8rem; font-weight: 600; }
+
+.guide-box {
+  margin: 20px 0;
+  padding: 14px 18px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.guide-box h3 { margin: 0 0 8px; font-size: 0.92rem; color: var(--box, var(--text)); }
+.guide-box ul { margin: 0; padding-left: 20px; }
+.guide-box p { margin: 0 0 8px; }
+.guide-box > :last-child, .guide-box li:last-child { margin-bottom: 0; }
+.guide-box pre { margin: 0; overflow-x: auto; font-size: 0.82rem; line-height: 1.55; }
+.guide-box.tips { --box: var(--accent-bright); }
+.guide-box.avoid, .guide-box.note { --box: var(--danger); }
+.guide-box.example { --box: var(--player); }
+
+.guide-pager {
+  display: flex;
+  justify-content: space-between;
+  gap: 20px;
+  margin-top: 40px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+.guide-pager .next { margin-left: auto; text-align: right; }
+
+/* A phone has no room for the sidebar. The contents page replaces it. */
+@media (max-width: 860px) {
+  .guide-layout { display: block; }
+  .guide-side { display: none; }
+  .guide-back { display: inline-block; margin-bottom: 14px; }
+  /* Two and three columns fit a phone. Four need sideways scrolling. */
+  .guide-table table:has(th:nth-child(4)) { min-width: 560px; }
+}

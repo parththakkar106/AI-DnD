@@ -130,7 +130,7 @@ _REDDIT_POST = re.compile(r"^(/r/[^/]+/comments/[^/]+)", re.IGNORECASE)
 KNOWN_ROUTES = {
     "/", "/adventures", "/scenarios", "/scenarios/:id",
     "/scenarios/:id/edit", "/play/:id",
-    "/scripts", "/scripts/:id", "/settings", "/chat", "/analytics",
+    "/scripts", "/scripts/:id", "/settings", "/guide", "/chat", "/analytics",
 }
 
 # ---------- In-process buffer ----------
@@ -240,6 +240,9 @@ def normalize_route(path: str) -> str:
         path = "/" + path
     if len(path) > 1:
         path = path.rstrip("/")
+    # The guide has one URL per topic. Count them all as the guide.
+    if path.startswith("/guide/"):
+        path = "/guide"
     parts = [":id" if _NUMERIC_SEGMENT.match(p) else p for p in path.split("/")]
     route = "/".join(parts) or "/"
     return route if route in KNOWN_ROUTES else OTHER
