@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, Navigate, NavLink, useParams } from 'react-router-dom'
+import Diagram from './Diagram.jsx'
 import { GROUPS } from './topics.js'
 
 // Joins every string inside a topic, without its markup, so that search reads
@@ -36,6 +37,33 @@ function Box({ kind, title, children }) {
   )
 }
 
+/** Boxes joined by arrows. Each step is a label, such as who acts, and a text. */
+function Flow({ steps }) {
+  return (
+    <ol className="guide-flow">
+      {steps.map(([label, text], i) => (
+        <li key={i}><b>{label}</b><span><Rich text={text} /></span></li>
+      ))}
+    </ol>
+  )
+}
+
+/** Yes-or-no questions, top to bottom. The last row is the answer if all are no. */
+function Decide({ rows }) {
+  return (
+    <ol className="guide-decide">
+      {rows.slice(0, -1).map(([question, answer]) => (
+        <li key={question}>
+          <span className="ask">{question}</span>
+          <span className="yes">Yes</span>
+          <span className="answer"><Rich text={answer} /></span>
+        </li>
+      ))}
+      <li><span className="answer"><Rich text={rows.at(-1)} /></span></li>
+    </ol>
+  )
+}
+
 function Block({ block }) {
   if (typeof block === 'string') return <p><Rich text={block} /></p>
   if (block.h) return <h2><Rich text={block.h} /></h2>
@@ -51,6 +79,16 @@ function Block({ block }) {
           ? <pre tabIndex={0}>{block.code}</pre>
           : block.text.map((line) => <p key={line}><Rich text={line} /></p>)}
       </Box>
+    )
+  }
+  if (!block.table) {
+    return (
+      <figure className="guide-figure">
+        <figcaption>{block.caption}</figcaption>
+        {block.flow && <Flow steps={block.flow} />}
+        {block.decide && <Decide rows={block.decide} />}
+        {block.diagram && <Diagram name={block.diagram} />}
+      </figure>
     )
   }
   const [head, ...rows] = block.table

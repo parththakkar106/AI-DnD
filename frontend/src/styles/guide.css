@@ -83,6 +83,58 @@
 .guide-box.avoid, .guide-box.note { --box: var(--danger); }
 .guide-box.example { --box: var(--player); }
 
+/* ---------- Flowcharts ---------- */
+
+.guide-figure {
+  margin: 20px 0;
+  padding: 14px 27px 20px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+.guide-figure figcaption { margin-bottom: 12px; font-size: 0.92rem; font-weight: 600; }
+.guide-flow, .guide-decide { list-style: none; margin: 0; padding: 0; font-size: 0.88rem; line-height: 1.45; }
+.guide-figure li { margin: 0; }
+.guide-flow li, .guide-decide .ask, .guide-decide .answer {
+  padding: 9px 12px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-bright);
+  border-radius: 8px;
+}
+
+/* Steps run left to right. The arrow sits in the gap before each step. On a
+   second row, the first arrow sits in the padding of the figure. */
+.guide-flow { display: flex; flex-wrap: wrap; gap: 14px 28px; }
+.guide-flow li { position: relative; flex: 1 1 128px; }
+.guide-flow li + li::before {
+  content: '→';
+  position: absolute;
+  left: -23px;
+  top: calc(50% - 0.75em);
+  color: var(--accent);
+  font-size: 1.1rem;
+}
+.guide-flow b { display: block; margin-bottom: 2px; color: var(--accent-bright); font-size: 0.8rem; }
+
+/* Each question sits on the left. "Yes" leads right, and "No" leads down. */
+.guide-decide { --side: minmax(0, 1fr); }
+.guide-decide li {
+  display: grid;
+  grid-template-columns: var(--side) 58px var(--side);
+  align-items: center;
+}
+.guide-decide li + li::before {
+  content: 'No ↓';
+  grid-column: 1 / -1;
+  width: calc(50% - 29px);
+  padding: 4px 0;
+  color: var(--text-dim);
+  font-size: 0.8rem;
+  text-align: center;
+}
+.guide-decide .yes { color: var(--text-dim); font-size: 0.8rem; text-align: center; }
+.guide-decide .yes::after { content: ' →'; }
+.guide-decide .answer { border-color: var(--accent-dim); }
+
 .guide-pager {
   display: flex;
   justify-content: space-between;
@@ -98,6 +150,13 @@
   .guide-layout { display: block; }
   .guide-side { display: none; }
   .guide-back { display: inline-block; margin-bottom: 14px; }
+  .guide-flow { flex-direction: column; gap: 28px; }
+  .guide-flow li { flex: none; }
+  .guide-flow li + li::before { content: '↓'; left: calc(50% - 0.5em); top: -26px; }
+  .guide-figure { padding: 12px 12px 14px; }
+  .guide-decide { font-size: 0.84rem; }
+  .guide-decide li { grid-template-columns: var(--side) 48px var(--side); }
+  .guide-decide li + li::before { width: calc(50% - 24px); }
   /* Two and three columns fit a phone. Four need sideways scrolling. */
   .guide-table table:has(th:nth-child(4)) { min-width: 560px; }
 }

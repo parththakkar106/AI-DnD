@@ -1,0 +1,111 @@
+/* ---------- Diagrams in the Guide ----------
+   Dashes, patterns, and words repeat what each color says, so no diagram
+   depends on color alone. */
+
+.gd { font-size: 0.86rem; line-height: 1.4; color: var(--text-dim); }
+.gd-strong { color: var(--text); font-weight: 600; }
+.gd-ends { display: flex; justify-content: space-between; gap: 2px 12px; font-size: 0.78rem; }
+
+/* Takes and branches */
+.gd-branches { display: block; width: 100%; max-width: 470px; margin: 0 auto; }
+.gd-branches text { font: 12px var(--font-ui); fill: var(--text-dim); }
+.gd-branches .gd-strong { font-weight: 600; fill: var(--text); }
+.gd-branches path { fill: none; stroke-width: 2.5; }
+.gd-shared { stroke: var(--border-bright); }
+.gd-line { stroke: var(--accent); }
+.gd-line.gd-new { stroke: var(--player); stroke-dasharray: 5 4; }
+.gd-dot-shared { fill: var(--text-dim); }
+.gd-dot { fill: var(--accent); }
+.gd-dot.gd-new { fill: var(--player); }
+.gd-turn { fill: none; stroke: var(--text-dim); stroke-dasharray: 2 3; }
+
+/* The parts of the prompt */
+.gd-prompt { margin: 0; padding: 0; list-style: none; }
+.gd-prompt .gd-part {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin: 0 0 3px;
+  padding: 6px 12px;
+  background: var(--bg-input);
+  border-left: 5px solid;
+  border-radius: 4px;
+}
+.gd-prompt .gd-tall { padding-block: 22px; }
+.gd-when { width: 11.5em; flex: none; font-size: 0.78rem; }
+
+/* The context budget */
+.gd-budget + .gd-budget, .gd-ruler + .gd-ruler { margin-top: 20px; }
+.gd-bar { display: flex; height: 26px; margin: 5px 0; border-radius: 5px; background: var(--bg-input); overflow: hidden; }
+.gd-rest { flex: 1; }
+.gd-fixed {
+  background: repeating-linear-gradient(45deg, var(--accent) 0 5px, var(--accent-dim) 5px 10px);
+}
+.gd-budget .gd-ends { flex-wrap: wrap; }
+
+/* Memories */
+.gd-memory { width: 100%; border-spacing: 5px; table-layout: fixed; }
+.gd-memory th { font-size: 0.78rem; font-weight: 600; text-align: left; }
+.gd-memory th + th::before { content: '→ ' / ''; }
+.gd-memory td, .gd-copies .gd-cell {
+  padding: 8px 10px;
+  background: var(--bg-input);
+  border: 1px solid var(--border-bright);
+  border-radius: 6px;
+  color: var(--text);
+}
+.gd-memory td.gd-on { border: 2px solid var(--accent); }
+.gd-memory td.gd-off, .gd-copies .gd-cell.gd-off {
+  background: none;
+  border-style: dashed;
+  color: var(--text-dim);
+}
+.gd-memory .gd-more td { padding: 0; background: none; border: none; color: var(--text-dim); text-align: center; }
+
+/* Stat bands */
+.gd-bands { display: flex; margin-top: 6px; }
+.gd-band {
+  padding: 5px 2px;
+  background: var(--bg-input);
+  border: 1px solid var(--accent-dim);
+  color: var(--text);
+  text-align: center;
+}
+.gd-bands .gd-ends { padding: 2px 4px 0; }
+/* The gap at 25 is drawn wider than one point, so that you can see it. */
+.gd-wrong .gd-bands > :first-child { margin-right: 14px; }
+.gd-wrong .gd-band { border-color: var(--border-bright); }
+.gd-wrong .gd-bands > :first-child .gd-band { border-right: 2px solid var(--danger); }
+.gd-wrong .gd-bands > :nth-child(2) .gd-band { border-left: 2px solid var(--danger); }
+
+/* Copied and shared parts of a scenario */
+.gd-copies { display: grid; grid-template-columns: 1fr minmax(82px, 0.7fr) 1fr; gap: 8px; align-items: center; }
+.gd-copies .gd-cell { align-self: stretch; }
+.gd-arrow {
+  position: relative;
+  padding-bottom: 8px;
+  border-bottom: 2px solid var(--accent);
+  font-size: 0.78rem;
+  text-align: center;
+}
+.gd-arrow::after {
+  content: '';
+  position: absolute;
+  right: 0;
+  bottom: -6px;
+  width: 8px;
+  height: 8px;
+  border: solid var(--accent);
+  border-width: 2px 2px 0 0;
+  transform: rotate(45deg);
+}
+.gd-arrow.gd-live { border-bottom-style: dashed; }
+
+/* The context breakdown: two bars and one key for both. */
+.gd-slice { border-right: 1px solid var(--bg-panel); }
+.gd-key { width: 100%; margin-top: 14px; border-collapse: collapse; font-size: 0.82rem; }
+.gd-key th, .gd-key td { padding: 3px 0 3px 12px; text-align: right; font-variant-numeric: tabular-nums; }
+.gd-key th { color: var(--text-dim); font-size: 0.75rem; font-weight: 600; }
+.gd-key th:first-child, .gd-key td:first-child { padding-left: 0; text-align: left; }
+.gd-key i { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 2px; }
