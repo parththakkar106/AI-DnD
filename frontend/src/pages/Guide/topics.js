@@ -1,4 +1,4 @@
-// The text of the Detailed Guide, as data. `index.jsx` renders it.
+// The text of the Guide, as data. `index.jsx` renders it.
 //
 // Each topic has an `id` (its URL), a `title`, a one-line `summary`, and a
 // `body`. A body is a list of blocks, and a topic uses only the blocks it needs:

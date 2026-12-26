@@ -1,9 +1,9 @@
 /* The top nav collapses at a wider width than the rest, because its links and
-   the account buttons need about 1050px even with a smaller gap. */
+   the account buttons need about 980px even with a smaller gap. */
 @media (max-width: 1200px) {
   .topnav { gap: 16px; }
 }
-@media (max-width: 1050px) {
+@media (max-width: 980px) {
   /* ---------- Top nav → hamburger dropdown ---------- */
   .topnav { gap: 12px; padding: 0 16px; }
   .nav-hamburger { display: block; }

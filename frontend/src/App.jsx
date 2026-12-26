@@ -100,7 +100,7 @@ export default function App() {
             Settings
           </NavLink>
           <NavLink to="/guide" className={navClass}>
-            Detailed Guide
+            Guide
           </NavLink>
           <NavLink to="/feedback" className={navClass}>
             Feedback

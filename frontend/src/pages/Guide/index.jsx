@@ -113,7 +113,7 @@ export default function Guide() {
   if (!id) {
     return (
       <div className="page guide">
-        <div className="page-header"><h1>Detailed Guide</h1></div>
+        <div className="page-header"><h1>Guide</h1></div>
         <p className="guide-lede">
           How each part of AI D&D works, with examples, tips, and mistakes to avoid.
           If you are new, read the first group, and then start a story.
