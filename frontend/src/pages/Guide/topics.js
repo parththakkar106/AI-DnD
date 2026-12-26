@@ -11,6 +11,10 @@
 //   { example, code }          an example shown as code
 //   { tips } / { avoid }       short lists of advice
 //   { note }                   one important caution
+//   { caption, flow }          steps joined by arrows: [label, text]
+//   { caption, decide }        yes-or-no questions: [question, answer if yes],
+//                              then the answer if every reply is no
+//   { caption, diagram }       a drawing from `Diagram.jsx`, by name
 //
 // Text accepts **bold**, `code`, and [links](topic-id) or [links](/page).
 // Keep button names and limits equal to the ones in the app.
@@ -34,6 +38,12 @@ export const GROUPS = [
             'Type an action, such as `open the door`, and press Enter.',
           ] },
           'The adventure saves after every turn. To return to it, open [Home](/) or [Adventures](/adventures).',
+          { caption: 'From scenario to story', flow: [
+            ['Scenario', 'The template'],
+            ['Adventure', 'Your own copy of it'],
+            ['Turns', 'You act, and the AI replies'],
+            ['Branch', 'A second line from an earlier turn'],
+          ] },
           { h: 'Words this guide uses' },
           { table: [
             ['Word', 'Meaning'],
@@ -83,6 +93,16 @@ export const GROUPS = [
             ['Other devices', 'Not available', 'Log in from any device'],
             ['Free turns each day', 'Fewer', 'More'],
           ] },
+          { caption: 'Sign up keeps your guest stories', flow: [
+            ['Guest', 'Your stories'],
+            ['Sign up', 'The guest becomes an account'],
+            ['Account', 'The same stories, now kept'],
+          ] },
+          { caption: 'Log in does not', flow: [
+            ['Guest', 'Your stories'],
+            ['Log in', 'You switch to another account'],
+            ['Guest stories', 'Not in that account, and later deleted'],
+          ] },
           'The **Sign up** dialog shows the exact number of days and turns. When you sign up, everything from your guest session moves to the account.',
           { h: 'Free turns' },
           'Free turns use a shared demo key. The count resets every day at midnight UTC. A turn that fails with an error does not count.',
@@ -104,7 +124,19 @@ export const GROUPS = [
         title: 'Take a turn',
         summary: 'Choose between Do, Say, Story, and Continue.',
         body: [
+          { caption: 'What happens in one turn', flow: [
+            ['You', 'Send an action'],
+            ['App', 'Builds the [prompt](prompt)'],
+            ['AI', 'Writes a reply and proposes [stat changes](stats-in-play)'],
+            ['App', 'Checks the changes and saves the turn'],
+          ] },
           'The buttons next to the text box set how the app sends your text.',
+          { caption: 'Which mode do you need?', decide: [
+            ['Does your character do something?', '**Do**'],
+            ['Does your character speak?', '**Say**'],
+            ['Do you want to write what happens?', '**Story**'],
+            '**Continue ▸**: the AI keeps writing',
+          ] },
           { table: [
             ['Mode', 'Use it to', 'You type', 'The story shows'],
             ['**Do**', 'Act', '`climb the wall`', '`> You climb the wall.`'],
@@ -135,6 +167,13 @@ export const GROUPS = [
         title: 'Fix a turn',
         summary: 'Retry, undo, edit, or delete. Each tool changes different things.',
         body: [
+          { caption: 'Which tool do you need?', decide: [
+            ['Is the scene right, but some words are wrong?', '**✎** on that action'],
+            ['Is only a stat change wrong?', '**⚖** on the newest reply'],
+            ['Did your own action cause the problem?', '**⑂** on your action'],
+            ['Is the newest reply wrong?', '**↻ Retry**'],
+            '**⑂** on the older reply',
+          ] },
           'The turn buttons are above the text box. The small tools appear on each action when you point at it. On a phone, they are always visible.',
           { table: [
             ['You want to', 'Use', 'What it does'],
@@ -183,6 +222,7 @@ export const GROUPS = [
             'You go back to turn 10, select **⑂**, and refuse the offer instead.',
             'The adventure now has two branches. One ends at turn 30, and the other starts again from turn 10.',
           ] },
+          { caption: 'The same example as a tree', diagram: 'branches' },
           'Select **Branches** on the play screen to see every line. Select **Switch** to move to another one. The app restores the stats and script data of that line.',
           { tips: [
             'Name your branches with **Rename**. `Refused the smuggler` is easier to find later than a default name.',
@@ -201,6 +241,12 @@ export const GROUPS = [
         summary: 'Read the change labels under each turn, and correct a wrong value.',
         body: [
           'Some scenarios track numbers and facts, such as health, gold, or trust. The AI proposes a change, and the app checks it against the rules of the scenario. Labels under the reply show the result.',
+          { caption: 'How a change is checked', flow: [
+            ['AI', 'Proposes `hp -50`'],
+            ['App', 'Applies the limit of 30 per turn'],
+            ['You see', '`hp -30 (limited)`'],
+            ['Next turn', 'The AI reads `hp 70/100`'],
+          ] },
           { table: [
             ['Label', 'Meaning'],
             ['`hp -15`', 'The value changed by that amount.'],
@@ -237,11 +283,17 @@ export const GROUPS = [
           { table: [
             ['Question', 'Where to look'],
             ['Is the prompt full?', 'The token count at the top, such as `9120 / 16384 tokens`'],
-            ['What uses the space?', 'The colored bar. Select a part to jump to its text.'],
+            ['What uses the space?', 'The colored bar. Select a part to jump to its text. See [an example](prompt).'],
             ['Does the AI still see the early story?', 'The line `History: 40 of 96 actions in context`'],
             ['Why did a story card appear?', 'The card list, which shows the trigger word that matched'],
             ['Which memories did it use?', 'The memory list'],
             ['Did a script fail?', 'The script messages under the prompt'],
+          ] },
+          { caption: 'The AI forgot a fact. What now?', decide: [
+            ['Is the fact in the prompt?', '**↻ Retry**. The AI had the fact and did not use it.'],
+            ['Does it matter in every scene?', 'Add it to [Plot Essentials](plot-text)'],
+            ['Is it about one person or place?', 'Add it to a [story card](story-cards)'],
+            'Turn on [memory](memory)',
           ] },
           { example: 'Find a forgotten fact', text: [
             'The AI forgets that the innkeeper is your aunt. You select **🔍** on the wrong reply.',
@@ -263,20 +315,13 @@ export const GROUPS = [
         title: 'What the AI reads',
         summary: 'How each turn is assembled, and what is left out when space runs out.',
         body: [
-          'The AI has no memory of its own. On every turn, the app builds a new prompt from these parts:',
-          { list: [
-            'The narrator prompt from [Settings](/settings)',
-            'AI Instructions, your character, and Plot Essentials',
-            'As much recent story as fits, with the Author\'s Note near the end',
-            'The Story Summary, matching story cards, and memories',
-            'The current stats, and how to report changes to them',
-          ] },
+          'The AI has no memory of its own. On every turn, the app builds a new prompt. It leaves out empty fields.',
+          { caption: 'The prompt, from first to last', diagram: 'prompt' },
           { h: 'The context budget' },
-          'The **Context budget** in Settings limits the size of the prompt. A token is about four characters of English text. The fixed parts go in first, and the story gets the space that is left. The app removes the oldest story text first.',
-          { example: 'Where the space goes', text: [
-            'With a budget of 16,384 tokens, 2,000 tokens of fixed text leave about 14,000 for everything else.',
-            'With 9,000 tokens of fixed text, the AI sees about half as much of the story.',
-          ] },
+          'The **Context budget** in Settings limits the size of the prompt. A token is about four characters of English text. The fixed parts go in first. The story and the story cards share the space that is left. The app removes the oldest story text first.',
+          { caption: 'Context breakdown: the first turn and a long adventure', diagram: 'breakdown' },
+          'These are example numbers, based on a built-in story at the default settings. The story grows until it fills the budget, and the other parts stay almost the same size. [Insights](insights) shows the same kind of bar for your own turns.',
+          { caption: 'Long fixed text leaves less room for the story', diagram: 'budget' },
           { h: 'Where to write a fact' },
           { table: [
             ['The fact', 'Put it in'],
@@ -302,6 +347,11 @@ export const GROUPS = [
             ['**Plot Essentials**', 'Facts that are always true', '`The year is 1934. The causeway floods until 6 am. Nobody can leave the island.`'],
             ['**Author\'s Note**', 'Style and mood. It sits close to the end of the prompt, so it has a strong effect.', '`Tense and quiet. Short sentences. Focus on sound.`'],
             ['**AI Instructions**', 'Rules for the narrator', '`Write in second person, present tense. End each reply where the player must decide.`'],
+          ] },
+          { caption: 'Which field do you need?', decide: [
+            ['Is it a fact about the world or the story?', '**Plot Essentials**'],
+            ['Is it a rule for how the narrator behaves?', '**AI Instructions**'],
+            '**Author\'s Note**: style and mood',
           ] },
           { example: 'A vague note and a specific note', text: [
             '**Vague:** `Make it good and scary.`',
@@ -330,7 +380,12 @@ export const GROUPS = [
             '**Triggers:** `mara, captain`',
             '**Entry:** Captain Mara commands the harbor watch in Port Vell. She is blunt and fair, and she hates smugglers because they killed her sister. She walks with a cane.',
           ] },
-          'If you type `ask the captain about the ship`, the word `captain` matches, and the AI reads the entry.',
+          { caption: 'How the card reaches the AI', flow: [
+            ['You', 'Type `ask the captain about the ship`'],
+            ['App', 'Finds the trigger `captain`'],
+            ['Prompt', 'Gets the entry of the card'],
+            ['AI', 'Writes Mara as blunt, with a cane'],
+          ] },
           { h: 'How triggers match' },
           { list: [
             'Separate triggers with commas. Any one of them is enough.',
@@ -362,6 +417,8 @@ export const GROUPS = [
             ['**Auto-summarization**', 'Writes a short memory every 6 actions, starting at action 12. Updates the Story Summary every 15 actions.', 'Your own API key or a local model'],
             ['**Memory Bank**', 'Finds the memories closest to the current scene and adds them to the prompt.', 'Also an embedding model in [Settings](/settings)'],
           ] },
+          { caption: 'What happens to old story text', diagram: 'memory' },
+          'By default, a prompt holds up to 5 memories. To change this number, set **Memories per turn** in [Settings](/settings).',
           { example: 'What a memory looks like', text: [
             '`Kaelen promised the ferryman Odo two silver coins and gave him the wrong name.`',
             'Eighty actions later, you meet Odo again. The Memory Bank finds this memory and adds it to the prompt.',
@@ -394,6 +451,11 @@ export const GROUPS = [
             'Add topics. A topic is a person, a place, or a thread of the plot.',
             'Optional: describe what belongs in each topic.',
             'Select **Start notebook**. The AI reads the story once and fills the topics.',
+          ] },
+          { caption: 'How the notebook stays current', flow: [
+            ['Every 6 actions', 'The AI reads the new part of the story'],
+            ['Your topics', 'It adds or updates entries'],
+            ['Later turns', 'Entries that fit the scene go into the prompt'],
           ] },
           { example: 'Topics for a detective story', text: [
             '**Gwen:** `The ranger: her loyalties, debts, and injuries`',
@@ -437,6 +499,12 @@ export const GROUPS = [
             ['World State, Cast & NPCs', '[Stats](stats) and [characters](npcs)', 'Yes'],
             ['Attached Scripts', '[Custom rules](scripts)', 'No. The app runs them.'],
           ] },
+          { caption: 'A useful order of work', flow: [
+            ['First', 'Opening Prompt and Plot Essentials'],
+            ['Then', 'Cards for the main people and places'],
+            ['Then', 'Two or three stats, if you need them'],
+            ['Test', 'Play ten turns, and check [Insights](insights)'],
+          ] },
           { example: 'An opening that gives the player something to do', text: [
             '`The ferry leaves in ten minutes, and the man with your ticket is dead. He sits upright on the bench as if he were waiting. Across the platform, a woman in a gray coat looks at him, then at you, and starts to walk away.`',
             'It sets a place, a problem, a time limit, and a person to follow. It ends when the player must decide.',
@@ -458,6 +526,11 @@ export const GROUPS = [
         summary: 'Ask the player questions before the story starts, and use the answers in the text.',
         body: [
           'Write `${your question}` in the scenario text. The start dialog shows each question once. The app then replaces every copy with the answer.',
+          { caption: 'From question to story', flow: [
+            ['You write', '`a shop named ${Name your shop}`'],
+            ['The player answers', '**Name your shop:** The Copper Kettle'],
+            ['The story says', '`a shop named The Copper Kettle`'],
+          ] },
           { example: 'One question, used twice', text: [
             '**Opening Prompt:** `The sign above your door reads "${Name your shop}".`',
             '**Plot Essentials:** `The player owns a shop named ${Name your shop}.`',
@@ -486,6 +559,13 @@ export const GROUPS = [
             '**Player stats** describe the player, such as health or reputation.',
             'A character can also have stats. See [Characters with stats](npcs).',
           ] },
+          { caption: 'Which kind do you need?', decide: [
+            ['Is it on or off, and can it change back?', 'A [flag](flags-milestones)'],
+            ['Is it a goal that happens once?', 'A [milestone](flags-milestones)'],
+            ['Is it words, such as a location?', 'A stat of kind **free text**'],
+            ['Does it only increase?', 'A stat of kind **counts up only**'],
+            'A stat of kind **number**',
+          ] },
           { h: 'Settings for a stat' },
           { table: [
             ['Setting', 'Meaning'],
@@ -505,6 +585,7 @@ export const GROUPS = [
           'The description gives amounts, so the AI has a scale to use. The limit of 30 prevents a loss of all health in one turn.',
           { h: 'Set the bands' },
           'A band includes its low number and excludes its high number. Only the highest band includes both. Each band must therefore start at the number where the last one ends. With 0–25 and 26–60, the value 25 has no label.',
+          { caption: 'Correct bands, and bands with a gap', diagram: 'bands' },
           { tips: [
             'Start with two or three stats. Add another only if a decision in the story depends on it.',
             'Say when the stat changes, and by how much. The AI follows an exact rule more often than a general one.',
@@ -603,6 +684,7 @@ export const GROUPS = [
             ['Stats, flags, milestones, and characters', 'Shared. An edit to the scenario affects the adventure.'],
             ['Opening Prompt', 'Never changes after the start.'],
           ] },
+          { caption: 'What is copied, and what is shared', diagram: 'copies' },
           { steps: [
             'Save the scenario.',
             'Open the adventure and select **Plot**.',
@@ -633,6 +715,15 @@ export const GROUPS = [
             ['**Input**', 'After you send an action', 'Change your text, or react to a command'],
             ['**Context**', 'Before the prompt goes to the AI', 'Change the prompt'],
             ['**Output**', 'After the AI replies', 'Change the reply, or react to it'],
+          ] },
+          { caption: 'Where scripts run in a turn', flow: [
+            ['You', 'Send an action'],
+            ['Input script', 'Can change it, or stop the turn'],
+            ['App', 'Builds the prompt'],
+            ['Context script', 'Can change the prompt'],
+            ['AI', 'Writes a reply'],
+            ['Output script', 'Can change the reply'],
+            ['App', 'Checks stat changes and saves the turn'],
           ] },
           { example: 'The smallest script', code: `const modifier = (text) => {
   return { text }
@@ -763,6 +854,11 @@ modifier(text)` },
         summary: 'Use your own API key or a model on your own computer.',
         body: [
           'AI D&D works with any service that supports the OpenAI API format.',
+          { caption: 'Which setup fits you?', decide: [
+            ['Do you have an API key for a model service?', 'Enter its endpoint, key, and model name in [Settings](/settings)'],
+            ['Does a model run on your own computer?', 'Install AI D&D on that computer, and use its `localhost` address'],
+            'Play with the [free turns](accounts) on the hosted site',
+          ] },
           { table: [
             ['Service', 'Endpoint URL', 'API key'],
             ['OpenRouter', '`https://openrouter.ai/api/v1`', 'Required'],
