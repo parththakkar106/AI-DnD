@@ -49,6 +49,7 @@ const router = createBrowserRouter([
       { path: 'scripts', element: <Scripts /> },
       { path: 'scripts/:id', lazy: lazyPage(() => import('./pages/ScriptEditor.jsx')) },
       { path: 'settings', element: <Settings /> },
+      { path: 'guide/:topic?', lazy: lazyPage(() => import('./pages/Guide')) },
       { path: 'feedback', element: <Feedback /> },
       // Power users only — the page redirects home and the API 404s otherwise.
       { path: 'chat', element: <Chat /> },

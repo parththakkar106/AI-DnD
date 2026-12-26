@@ -6,6 +6,7 @@
   gap: 26px;
   padding: 0 28px;
   height: 56px;
+  white-space: nowrap;
   background: var(--bg-panel-glass);
   backdrop-filter: blur(12px);
   -webkit-backdrop-filter: blur(12px);

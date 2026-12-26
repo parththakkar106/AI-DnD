@@ -1,26 +1,9 @@
-/* ============================================================
-   Mobile / narrow screens (≤ 720px)
-   The desktop Play screen is a horizontal row of up to four columns
-   (two left rails + story + right side-panel). Phones can't fit that,
-   so here we collapse to a single story column and turn the rails and
-   side-panel into full-height overlays. Everything above this query is
-   the untouched desktop design.
-   ============================================================ */
-@media (max-width: 720px) {
-
-  /* ---------- Demo model picker → a button that opens the options ---------- */
-  .demo-model-toggle { display: inline-flex; }
-  .demo-model-options {
-    display: none;
-    position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 20;
-    flex-direction: column; align-items: stretch; gap: 10px;
-    padding: 10px 12px; min-width: 16rem;
-    background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px;
-  }
-  .demo-model-picker.open .demo-model-options { display: flex; }
-  .demo-model-options label:first-child { justify-content: space-between; }
-  .demo-model-options select { max-width: none; }
-
+/* The top nav collapses at a wider width than the rest, because its links and
+   the account buttons need about 980px even with a smaller gap. */
+@media (max-width: 1200px) {
+  .topnav { gap: 16px; }
+}
+@media (max-width: 980px) {
   /* ---------- Top nav → hamburger dropdown ---------- */
   .topnav { gap: 12px; padding: 0 16px; }
   .nav-hamburger { display: block; }
@@ -54,6 +37,30 @@
     flex-wrap: wrap;
   }
   .account-email { max-width: 100%; }
+}
+
+/* ============================================================
+   Mobile / narrow screens (≤ 720px)
+   The desktop Play screen is a horizontal row of up to four columns
+   (two left rails + story + right side-panel). Phones can't fit that,
+   so here we collapse to a single story column and turn the rails and
+   side-panel into full-height overlays. Everything above this query is
+   the untouched desktop design.
+   ============================================================ */
+@media (max-width: 720px) {
+
+  /* ---------- Demo model picker → a button that opens the options ---------- */
+  .demo-model-toggle { display: inline-flex; }
+  .demo-model-options {
+    display: none;
+    position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 20;
+    flex-direction: column; align-items: stretch; gap: 10px;
+    padding: 10px 12px; min-width: 16rem;
+    background: var(--bg-panel); border: 1px solid var(--border); border-radius: 8px;
+  }
+  .demo-model-picker.open .demo-model-options { display: flex; }
+  .demo-model-options label:first-child { justify-content: space-between; }
+  .demo-model-options select { max-width: none; }
 
   /* ---------- Global page padding / typography ---------- */
   .page { padding: 18px 14px; }
